@@ -22,9 +22,11 @@ import numpy as np
 def _extract_base_word(symbol: str) -> str:
     """Extrae la palabra base de un simbolo compuesto de lambeq.
 
-    Los simbolos compuestos de lambeq tienen formato como
-    ``man_RY_0``, ``bake_RZ_1``, ``the_CRX_2``, mientras que los
-    simbolos simples son directamente la palabra (``man``, ``bake``).
+    Los simbolos compuestos de DisCoCirc tienen formato de tipo CCG
+    anadido por lambeq, como ``algorithms__n_0``, ``complex_n_n_0``
+    o ``bakes$_{bottom}$_n@n_n@n_0``. Los simbolos simples son
+    directamente la palabra (``man``, ``bake``). Los fan-in contienen
+    ``fan\\ in`` y se preservan tal cual.
 
     Args:
         symbol: Simbolo (simple o compuesto).
@@ -33,29 +35,33 @@ def _extract_base_word(symbol: str) -> str:
         Palabra base para POS tagging.
 
     Examples:
+        >>> _extract_base_word('algorithms__n_0')
+        'algorithms'
+        >>> _extract_base_word('complex_n_n_0')
+        'complex'
+        >>> _extract_base_word('bakes$_{bottom}$_n@n_n@n_0')
+        'bakes'
+        >>> _extract_base_word('fan\\\\ in_n@n@n@n@n_t_0')
+        'fan\\\\ in'
         >>> _extract_base_word('man')
         'man'
-        >>> _extract_base_word('man_RY_0')
-        'man'
-        >>> _extract_base_word('bake_RZ_1')
-        'bake'
-        >>> _extract_base_word('fan in')
-        'fan in'
-        >>> _extract_base_word('the_CRX_2')
-        'the'
     """
     # Si contiene 'fan', es el fan-in (preservar tal cual)
     if 'fan' in symbol.lower():
         return symbol
 
-    # Intentar extraer palabra base: todo antes del primer '_'
-    # que sea seguido por letras mayusculas/numeros (patron de lambeq)
-    match = re.match(r'^(.+?)_(?:R[XYZ]|CR[XYZ]|CNOT|H|S|T)_\d+.*$', symbol)
+    # Eliminar decoracion LaTeX de DisCoCirc: $_{bottom}$ y $_{top}$
+    cleaned = re.sub(r'\$_\{(?:bottom|top)\}\$', '', symbol)
+
+    # Extraer palabra base antes de la anotacion de tipo CCG.
+    # Patrones de tipo: _n_0, __n_0, _n_n_0, _n@n_n@n_0, _n_n_0, etc.
+    # La anotacion siempre termina en _\d+
+    match = re.match(r'^(.+?)(?:__?)([a-z@]+(?:_[a-z@]+)*)_(\d+)$', cleaned)
     if match:
         return match.group(1)
 
     # Si no coincide con el patron compuesto, devolver tal cual
-    return symbol
+    return cleaned
 
 
 def _ensure_nltk_data() -> None:

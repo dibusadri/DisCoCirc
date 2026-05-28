@@ -10,3 +10,4 @@ datasets/imdb/
 *.pth
 *.pickle
 *.log
+depccg_src/
