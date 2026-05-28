@@ -267,6 +267,8 @@ def save_summary(
     results_dir: str,
     w2v_mode: str = "none",
     symbol_stats: dict | None = None,
+    time_w2v_seconds: float = 0.0,
+    time_circuits_generation_seconds: float = 0.0,
 ) -> str:
     """Guarda un resumen de la ejecucion como JSON.
 
@@ -282,6 +284,8 @@ def save_summary(
         results_dir: Directorio de resultados.
         w2v_mode: Modo Word2Vec usado (``'none'`` si no se uso).
         symbol_stats: Estadisticas de simbolos (de ``compute_symbol_stats``).
+        time_w2v_seconds: Tiempo de entrenar/cargar Word2Vec en segundos.
+        time_circuits_generation_seconds: Tiempo de generar circuitos en segundos.
 
     Returns:
         Ruta al archivo guardado.
@@ -291,6 +295,8 @@ def save_summary(
         "total_time_seconds": t_total,
         "training_time_seconds": t_train,
         "warmup_time_seconds": warmup_time,
+        "time_w2v_seconds": time_w2v_seconds,
+        "time_circuits_generation_seconds": time_circuits_generation_seconds,
         "test_accuracy": test_acc,
         "test_loss": test_loss,
         "best_dev_accuracy": max(history["dev_acc"]) if history["dev_acc"] else 0.0,

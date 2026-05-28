@@ -246,6 +246,8 @@ class DisCoCircConfig:
                             help="Dimension de embeddings Word2Vec")
 
         # Entrenamiento
+        parser.add_argument("--circuits-dir", type=str, default=None,
+                            help="Directorio de circuitos pre-generados (None = usa CIRCUITS_DIR)")
         parser.add_argument("--epochs", type=int, default=EPOCHS)
         parser.add_argument("--lr", type=float, default=LR)
         parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
@@ -274,6 +276,9 @@ class DisCoCircConfig:
             batch_size=args.batch_size,
             scheduler_type=args.scheduler,
         )
+
+        if args.circuits_dir is not None:
+            cfg.circuits_dir = args.circuits_dir
 
         return cfg
 

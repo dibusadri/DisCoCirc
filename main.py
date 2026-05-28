@@ -99,6 +99,8 @@ def _run_train(config) -> dict:
     Returns:
         Diccionario con resultados del entrenamiento.
     """
+    import time
+
     print("\n" + "=" * 70)
     print("MODO: ENTRENAMIENTO")
     print("=" * 70)
@@ -108,6 +110,7 @@ def _run_train(config) -> dict:
 
     # ── Word2Vec (si w2v_mode != none) ──
     w2v_model = None
+    t_w2v = 0.0
     if config.w2v_mode != "none":
         from data_utils import (
             load_mc,
@@ -116,6 +119,8 @@ def _run_train(config) -> dict:
             train_word2vec,
             load_word2vec,
         )
+
+        t_w2v_start = time.perf_counter()
 
         # Cargar textos de train+dev+test para entrenar Word2Vec
         if config.dataset == "mc":
@@ -153,12 +158,18 @@ def _run_train(config) -> dict:
                 path=w2v_path,
             )
 
+        t_w2v = time.perf_counter() - t_w2v_start
         vocab_size = len(w2v_model.wv)
         print(f"  Vocabulario Word2Vec: {vocab_size} palabras")
+        print(f"  Tiempo Word2Vec: {t_w2v:.1f}s")
 
     # Entrenar
     from train_model import run_training
-    results = run_training(config, train_data, test_data, w2v_model=w2v_model)
+    results = run_training(
+        config, train_data, test_data,
+        w2v_model=w2v_model,
+        t_w2v=t_w2v,
+    )
 
     return results
 

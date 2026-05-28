@@ -397,6 +397,8 @@ def run_training(
     train_data: list,
     test_data: list,
     w2v_model=None,
+    t_w2v: float = 0.0,
+    t_circuits: float = 0.0,
 ) -> dict:
     """Ejecuta el pipeline completo de entrenamiento para DisCoCirc.
 
@@ -406,6 +408,8 @@ def run_training(
         test_data: Lista de ``(circuito, label)`` para test.
         w2v_model: Modelo Word2Vec de gensim (opcional). Si es None y
             ``config.w2v_mode != 'none'``, se ignora el encoding.
+        t_w2v: Tiempo de entrenar/cargar Word2Vec en segundos.
+        t_circuits: Tiempo de generar circuitos en segundos.
 
     Returns:
         Diccionario con resultados del entrenamiento.
@@ -502,6 +506,7 @@ def run_training(
         backend_config={"backend": config.backend},
         diff_method=config.diff_method,
     )
+    model.initialise_weights()
     print(f"  Simbolos (parametros compartidos): {len(model.symbols)}")
     n_params = sum(p.numel() for p in model.parameters())
     print(f"  Parametros totales: {n_params}")
@@ -594,6 +599,8 @@ def run_training(
         results_dir=results_dir,
         w2v_mode=config.w2v_mode,
         symbol_stats=symbol_stats,
+        time_w2v_seconds=t_w2v,
+        time_circuits_generation_seconds=t_circuits,
     )
 
     # ── Mostrar tiempos ──

@@ -14,7 +14,48 @@ Modos soportados:
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
+
+
+def _extract_base_word(symbol: str) -> str:
+    """Extrae la palabra base de un simbolo compuesto de lambeq.
+
+    Los simbolos compuestos de lambeq tienen formato como
+    ``man_RY_0``, ``bake_RZ_1``, ``the_CRX_2``, mientras que los
+    simbolos simples son directamente la palabra (``man``, ``bake``).
+
+    Args:
+        symbol: Simbolo (simple o compuesto).
+
+    Returns:
+        Palabra base para POS tagging.
+
+    Examples:
+        >>> _extract_base_word('man')
+        'man'
+        >>> _extract_base_word('man_RY_0')
+        'man'
+        >>> _extract_base_word('bake_RZ_1')
+        'bake'
+        >>> _extract_base_word('fan in')
+        'fan in'
+        >>> _extract_base_word('the_CRX_2')
+        'the'
+    """
+    # Si contiene 'fan', es el fan-in (preservar tal cual)
+    if 'fan' in symbol.lower():
+        return symbol
+
+    # Intentar extraer palabra base: todo antes del primer '_'
+    # que sea seguido por letras mayusculas/numeros (patron de lambeq)
+    match = re.match(r'^(.+?)_(?:R[XYZ]|CR[XYZ]|CNOT|H|S|T)_\d+.*$', symbol)
+    if match:
+        return match.group(1)
+
+    # Si no coincide con el patron compuesto, devolver tal cual
+    return symbol
 
 
 def _ensure_nltk_data() -> None:
@@ -29,26 +70,32 @@ def _ensure_nltk_data() -> None:
             nltk.download("averaged_perceptron_tagger", quiet=True)
 
 
-def identify_word_types(symbols: list[str]) -> dict[str, str]:
+def identify_word_types(symbols: list) -> dict[str, str]:
     """Identifica el tipo gramatical de cada simbolo usando NLTK POS tagging.
 
     Args:
-        symbols: Lista de strings de simbolos (ej. ["man", "bake", "tasty", "fan in"]).
+        symbols: Lista de simbolos (str o lambeq.Symbol).
 
     Returns:
-        Dict ``symbol -> type``, donde type es uno de:
+        Dict ``symbol_name -> type``, donde type es uno de:
         ``'noun'``, ``'verb'``, ``'adj'``, ``'function'``, ``'fan'``.
     """
     _ensure_nltk_data()
     import nltk
 
+    # Convertir Symbol objects a strings si es necesario (lambeq >= 0.5.0)
+    str_symbols = [str(s) if not isinstance(s, str) else s for s in symbols]
+
     types: dict[str, str] = {}
-    for sym in symbols:
+    for sym in str_symbols:
         if "fan" in sym.lower():
             types[sym] = "fan"
             continue
-        # Usar POS tagging de NLTK
-        tag = nltk.pos_tag([sym])[0][1]
+        # Extraer palabra base del simbolo compuesto de lambeq
+        # (ej: 'man_RY_0' -> 'man') para POS tagging correcto
+        base_word = _extract_base_word(sym)
+        # Usar POS tagging de NLTK sobre la palabra base
+        tag = nltk.pos_tag([base_word])[0][1]
         if tag.startswith("NN"):       # NN, NNS, NNP, NNPS
             types[sym] = "noun"
         elif tag.startswith("VB"):     # VB, VBD, VBG, VBN, VBP, VBZ
@@ -117,12 +164,13 @@ def apply_w2v_init(
     w2v_init_count = 0
 
     for sym, weight in model.symbol_weight_map.items():
-        sym_type = symbol_types.get(sym, "function")
+        sym_str = str(sym) if not isinstance(sym, str) else sym
+        sym_type = symbol_types.get(sym_str, "function")
 
         if w2v_mode == "nouns_fixed":
             if sym_type == "noun":
                 # Fijar sustantivo con valor Word2Vec
-                angle = word2vec_to_angle(sym, w2v_model)
+                angle = word2vec_to_angle(sym_str, w2v_model)
                 with torch.no_grad():
                     weight.data.fill_(angle)
                 weight.requires_grad = False
@@ -134,7 +182,7 @@ def apply_w2v_init(
 
         elif w2v_mode == "all_init":
             # Inicializar TODOS desde Word2Vec, todos entrenables
-            angle = word2vec_to_angle(sym, w2v_model, default_angle=0.0)
+            angle = word2vec_to_angle(sym_str, w2v_model, default_angle=0.0)
             with torch.no_grad():
                 weight.data.fill_(angle)
             w2v_init_count += 1
@@ -146,7 +194,7 @@ def apply_w2v_init(
                     weight.data.uniform_(-init_scale, init_scale)
             else:
                 # Todo lo demas fijo desde Word2Vec
-                angle = word2vec_to_angle(sym, w2v_model)
+                angle = word2vec_to_angle(sym_str, w2v_model)
                 with torch.no_grad():
                     weight.data.fill_(angle)
                 weight.requires_grad = False
@@ -176,11 +224,12 @@ def get_symbol_metadata(
     """
     metadata: dict = {}
     for sym, weight in model.symbol_weight_map.items():
-        metadata[sym] = {
-            "type": symbol_types.get(sym, "unknown"),
+        sym_str = str(sym) if not isinstance(sym, str) else sym
+        metadata[sym_str] = {
+            "type": symbol_types.get(sym_str, "unknown"),
             "value": float(weight.item()),
             "trainable": bool(weight.requires_grad),
-            "has_w2v": sym in w2v_model.wv,
+            "has_w2v": sym_str in w2v_model.wv,
         }
     return metadata
 
@@ -208,7 +257,8 @@ def compute_symbol_stats(
     n_trainable = 0
 
     for sym, weight in model.symbol_weight_map.items():
-        st = symbol_types.get(sym, "function")
+        sym_str = str(sym) if not isinstance(sym, str) else sym
+        st = symbol_types.get(sym_str, "function")
         if st == "noun":
             n_nouns += 1
         elif st == "verb":
