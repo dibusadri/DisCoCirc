@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+.venv/
+results/
+circuits/
+word2vec/
+datasets/imdb/
+*.pth
+*.pickle
+*.log
