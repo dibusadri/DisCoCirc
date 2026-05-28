@@ -1,293 +1,203 @@
 """
-w2v_encoding.py — Word2Vec Angle Encoding para DisCoCirc.
+Word2Vec Angle Encoding para DisCoCirc.
 
-Proporciona funciones para mapear vectores Word2Vec a angulos de rotacion
-y aplicarlos como inicializacion/congelacion de parametros en un
-PennyLaneModel de lambeq.
+Trabaja en dos etapas:
+1. Durante la generacion de circuitos (generate_circuits.py), las cajas del
+   diagrama reciben prefijos segun su tipo: NF_ (sustantivo), W2V_ (palabra
+   con embedding), FZ_ (congelado).
+2. Durante el entrenamiento, este modulo detecta los prefijos en los simbolos
+   de PennyLaneModel y aplica el tratamiento Word2Vec correspondiente.
 
-Modos soportados:
-  - ``none``:          No usar Word2Vec (inicializacion normal near-identity).
-  - ``nouns_fixed``:   Sustantivos FIJOS con valor Word2Vec, resto entrenable.
-  - ``all_init``:      TODOS los simbolos INICIALIZADOS desde Word2Vec (entrenables).
-  - ``fanin_only``:    SOLO fan-in entrenable, resto FIJO desde Word2Vec.
+Modos:
+  - none: sin prefijos, entrenamiento normal
+  - nouns_fixed: prefijo NF_ en sustantivos -> congelados con angulo W2V
+  - all_init: prefijo W2V_ en palabras con embedding -> inicializados desde W2V
+  - fanin_only: prefijo FZ_ en todo menos fan-in -> congelados con W2V
 """
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
+import torch
 
 
-def _extract_base_word(symbol: str) -> str:
-    """Extrae la palabra base de un simbolo compuesto de lambeq.
-
-    Los simbolos compuestos de DisCoCirc tienen formato de tipo CCG
-    anadido por lambeq, como ``algorithms__n_0``, ``complex_n_n_0``
-    o ``bakes$_{bottom}$_n@n_n@n_0``. Los simbolos simples son
-    directamente la palabra (``man``, ``bake``). Los fan-in contienen
-    ``fan\\ in`` y se preservan tal cual.
+def identify_word_types(symbols: list[str]) -> dict[str, str]:
+    """Clasifica simbolos segun el prefijo asignado durante generacion.
 
     Args:
-        symbol: Simbolo (simple o compuesto).
+        symbols: Lista de nombres de simbolos (strings).
 
     Returns:
-        Palabra base para POS tagging.
-
-    Examples:
-        >>> _extract_base_word('algorithms__n_0')
-        'algorithms'
-        >>> _extract_base_word('complex_n_n_0')
-        'complex'
-        >>> _extract_base_word('bakes$_{bottom}$_n@n_n@n_0')
-        'bakes'
-        >>> _extract_base_word('fan\\\\ in_n@n@n@n@n_t_0')
-        'fan\\\\ in'
-        >>> _extract_base_word('man')
-        'man'
+        Dict sym -> type: 'noun' (NF_), 'w2v_word' (W2V_), 'frozen' (FZ_),
+        'fan' (contiene 'fan'), 'trainable' (resto).
     """
-    # Si contiene 'fan', es el fan-in (preservar tal cual)
-    if 'fan' in symbol.lower():
-        return symbol
-
-    # Eliminar decoracion LaTeX de DisCoCirc: $_{bottom}$ y $_{top}$
-    cleaned = re.sub(r'\$_\{(?:bottom|top)\}\$', '', symbol)
-
-    # Extraer palabra base antes de la anotacion de tipo CCG.
-    # Patrones de tipo: _n_0, __n_0, _n_n_0, _n@n_n@n_0, _n_n_0, etc.
-    # La anotacion siempre termina en _\d+
-    match = re.match(r'^(.+?)(?:__?)([a-z@]+(?:_[a-z@]+)*)_(\d+)$', cleaned)
-    if match:
-        return match.group(1)
-
-    # Si no coincide con el patron compuesto, devolver tal cual
-    return cleaned
-
-
-def _ensure_nltk_data() -> None:
-    """Asegura que los datos de NLTK (POS tagger) estan disponibles."""
-    import nltk
-    try:
-        nltk.data.find("taggers/averaged_perceptron_tagger_eng")
-    except LookupError:
-        try:
-            nltk.data.find("taggers/averaged_perceptron_tagger")
-        except LookupError:
-            nltk.download("averaged_perceptron_tagger", quiet=True)
-
-
-def identify_word_types(symbols: list) -> dict[str, str]:
-    """Identifica el tipo gramatical de cada simbolo usando NLTK POS tagging.
-
-    Args:
-        symbols: Lista de simbolos (str o lambeq.Symbol).
-
-    Returns:
-        Dict ``symbol_name -> type``, donde type es uno de:
-        ``'noun'``, ``'verb'``, ``'adj'``, ``'function'``, ``'fan'``.
-    """
-    _ensure_nltk_data()
-    import nltk
-
-    # Convertir Symbol objects a strings si es necesario (lambeq >= 0.5.0)
-    str_symbols = [str(s) if not isinstance(s, str) else s for s in symbols]
-
     types: dict[str, str] = {}
-    for sym in str_symbols:
-        if "fan" in sym.lower():
-            types[sym] = "fan"
-            continue
-        # Extraer palabra base del simbolo compuesto de lambeq
-        # (ej: 'man_RY_0' -> 'man') para POS tagging correcto
-        base_word = _extract_base_word(sym)
-        # Usar POS tagging de NLTK sobre la palabra base
-        tag = nltk.pos_tag([base_word])[0][1]
-        if tag.startswith("NN"):       # NN, NNS, NNP, NNPS
-            types[sym] = "noun"
-        elif tag.startswith("VB"):     # VB, VBD, VBG, VBN, VBP, VBZ
-            types[sym] = "verb"
-        elif tag.startswith("JJ"):     # JJ, JJR, JJS
-            types[sym] = "adj"
+    for sym in symbols:
+        sym_str = str(sym).strip()
+        if 'fan' in sym_str.lower():
+            types[sym_str] = 'fan'
+        elif sym_str.startswith('NF_'):
+            types[sym_str] = 'noun'
+        elif sym_str.startswith('W2V_'):
+            types[sym_str] = 'w2v_word'
+        elif sym_str.startswith('FZ_'):
+            types[sym_str] = 'frozen'
         else:
-            types[sym] = "function"    # preposiciones, determinantes, etc.
+            types[sym_str] = 'trainable'
     return types
 
 
-def word2vec_to_angle(
-    word: str,
-    w2v_model,
-    default_angle: float = 0.0,
-) -> float:
-    """Convierte un vector Word2Vec a un angulo de rotacion (escalar).
+def word2vec_to_angle(word: str, w2v_model, default_angle: float = 0.0) -> float:
+    """Convierte un vector Word2Vec a un angulo de rotacion escalar.
 
-    Estrategia: usar la norma L2 del vector como magnitud, mapeada a
-    [-pi, pi] mediante ``pi * tanh(norm / 3)``.
+    Usa la norma L2 del vector, normalizada a [-pi, pi].
 
     Args:
         word: Palabra a buscar en el modelo Word2Vec.
-        w2v_model: Modelo Word2Vec de gensim con atributo ``.wv``.
-        default_angle: Valor a devolver si la palabra no esta en el vocabulario.
+        w2v_model: Modelo Word2Vec de gensim.
+        default_angle: Valor por defecto si la palabra no esta en el vocabulario.
 
     Returns:
-        Angulo en radianes como float.
+        Angulo en radianes en [-pi, pi].
     """
     try:
         vec = w2v_model.wv[word]
         norm = float(np.linalg.norm(vec))
-        # Mapear a [-pi, pi]: norma tipica ~1-3 para vectores Word2Vec
         angle = np.pi * np.tanh(norm / 3.0)
         return float(angle)
     except KeyError:
         return default_angle
 
 
-def apply_w2v_init(
-    model,
-    w2v_model,
-    symbol_types: dict[str, str],
-    w2v_mode: str = "none",
-    init_scale: float = 0.01,
-) -> None:
-    """Aplica la inicializacion/congelacion Word2Vec a un PennyLaneModel.
+def _extract_base_from_prefixed(symbol: str) -> str:
+    """Extrae la palabra base de un simbolo con prefijo W2V.
 
-    Modifica ``model.weights`` in-place, ajustando valores y ``requires_grad``
-    segun el modo especificado.
+    Ejemplos:
+        'NF_man__n_0' -> 'man'
+        'W2V_tasty_n_n_0' -> 'tasty'
+        'FZ_bakes_n@n_n@n_0' -> 'bakes'
+    """
+    import re
+
+    # Quitar prefijo
+    for prefix in ('NF_', 'W2V_', 'FZ_'):
+        if symbol.startswith(prefix):
+            symbol = symbol[len(prefix):]
+            break
+
+    # Extraer palabra base (antes del primer _ o $)
+    base = symbol.split('_')[0].split('$')[0].strip()
+    return base
+
+
+def apply_w2v_init(model, w2v_model, symbol_types, w2v_mode='none',
+                   init_scale=0.01):
+    """Aplica inicializacion/congelacion Word2Vec al PennyLaneModel.
+
+    Los tipos de simbolo ya vienen determinados por los prefijos asignados
+    durante la generacion de circuitos.
 
     Args:
-        model: PennyLaneModel ya creado con ``from_diagrams()``.
+        model: PennyLaneModel con symbol_weight_map.
         w2v_model: Modelo Word2Vec de gensim.
-        symbol_types: Dict ``symbol -> type`` (de ``identify_word_types``).
-        w2v_mode: Modo de inicializacion:
-            ``'none'``, ``'nouns_fixed'``, ``'all_init'``, ``'fanin_only'``.
+        symbol_types: Dict symbol -> type (de identify_word_types).
+        w2v_mode: 'none', 'nouns_fixed', 'all_init', 'fanin_only'.
         init_scale: Escala para near-identity init en simbolos entrenables.
     """
-    import torch
-
-    if w2v_mode == "none":
+    if w2v_mode == 'none':
         return
 
     frozen_count = 0
     w2v_init_count = 0
 
     for sym, weight in model.symbol_weight_map.items():
-        sym_str = str(sym) if not isinstance(sym, str) else sym
-        sym_type = symbol_types.get(sym_str, "function")
+        sym_str = str(sym).strip()
+        sym_type = symbol_types.get(sym_str, 'trainable')
 
-        if w2v_mode == "nouns_fixed":
-            if sym_type == "noun":
-                # Fijar sustantivo con valor Word2Vec
-                angle = word2vec_to_angle(sym_str, w2v_model)
-                with torch.no_grad():
-                    weight.data.fill_(angle)
-                weight.requires_grad = False
-                frozen_count += 1
-            else:
-                # Inicializar normalmente (near-identity)
-                with torch.no_grad():
-                    weight.data.uniform_(-init_scale, init_scale)
+        if sym_type == 'noun' and w2v_mode in ('nouns_fixed',):
+            # Sustantivo fijo con angulo Word2Vec
+            base = _extract_base_from_prefixed(sym_str)
+            angle = word2vec_to_angle(base, w2v_model)
+            with torch.no_grad():
+                weight.data.fill_(angle)
+            weight.requires_grad = False
+            frozen_count += 1
 
-        elif w2v_mode == "all_init":
-            # Inicializar TODOS desde Word2Vec, todos entrenables
-            angle = word2vec_to_angle(sym_str, w2v_model, default_angle=0.0)
+        elif sym_type == 'w2v_word' and w2v_mode in ('all_init',):
+            # Palabra inicializada desde Word2Vec (entrenable)
+            base = _extract_base_from_prefixed(sym_str)
+            angle = word2vec_to_angle(base, w2v_model, default_angle=0.0)
             with torch.no_grad():
                 weight.data.fill_(angle)
             w2v_init_count += 1
 
-        elif w2v_mode == "fanin_only":
-            if sym_type == "fan":
-                # Solo fan-in entrenable (near-identity init)
+        elif sym_type == 'frozen' and w2v_mode in ('fanin_only',):
+            # Congelado con Word2Vec (o cero si no tiene embedding)
+            base = _extract_base_from_prefixed(sym_str)
+            angle = word2vec_to_angle(base, w2v_model, default_angle=0.0)
+            with torch.no_grad():
+                weight.data.fill_(angle)
+            weight.requires_grad = False
+            frozen_count += 1
+
+        elif sym_type == 'fan':
+            # Fan-in siempre entrenable con near-identity init
+            if weight.requires_grad:
                 with torch.no_grad():
                     weight.data.uniform_(-init_scale, init_scale)
-            else:
-                # Todo lo demas fijo desde Word2Vec
-                angle = word2vec_to_angle(sym_str, w2v_model)
-                with torch.no_grad():
-                    weight.data.fill_(angle)
-                weight.requires_grad = False
-                frozen_count += 1
+
+        elif sym_type == 'trainable' and weight.requires_grad:
+            # Simbolos sin prefijo: entrenables con near-identity init
+            with torch.no_grad():
+                weight.data.uniform_(-init_scale, init_scale)
 
     trainable = sum(1 for w in model.weights if w.requires_grad)
-    print(
-        f"  W2V mode={w2v_mode}: {frozen_count} frozen, "
-        f"{w2v_init_count} W2V-initialized, {trainable} trainable params"
-    )
+    print(f"  W2V mode={w2v_mode}: {frozen_count} frozen, "
+          f"{w2v_init_count} W2V-initialized, {trainable} trainable params")
 
 
-def get_symbol_metadata(
-    model,
-    symbol_types: dict[str, str],
-    w2v_model,
-) -> dict:
+def get_symbol_metadata(model, symbol_types, w2v_model) -> dict:
     """Devuelve metadatos de cada simbolo para guardar en resultados.
 
     Args:
-        model: PennyLaneModel de lambeq.
-        symbol_types: Dict ``symbol -> type``.
+        model: PennyLaneModel.
+        symbol_types: Dict symbol -> type.
         w2v_model: Modelo Word2Vec de gensim.
 
     Returns:
-        Dict ``symbol -> {type, value, trainable, has_w2v}``.
+        Dict symbol -> {type, value, trainable, has_w2v}.
     """
     metadata: dict = {}
     for sym, weight in model.symbol_weight_map.items():
-        sym_str = str(sym) if not isinstance(sym, str) else sym
+        sym_str = str(sym).strip()
+        sym_type = symbol_types.get(sym_str, 'trainable')
+        base = _extract_base_from_prefixed(sym_str) if sym_type != 'trainable' else sym_str
         metadata[sym_str] = {
-            "type": symbol_types.get(sym_str, "unknown"),
-            "value": float(weight.item()),
-            "trainable": bool(weight.requires_grad),
-            "has_w2v": sym_str in w2v_model.wv,
+            'type': sym_type,
+            'base_word': base,
+            'value': float(weight.item()),
+            'trainable': bool(weight.requires_grad),
+            'has_w2v': base in w2v_model.wv if hasattr(w2v_model, 'wv') else False,
         }
     return metadata
 
 
-def compute_symbol_stats(
-    symbol_types: dict[str, str],
-    model,
-) -> dict:
-    """Calcula estadisticas agregadas de los simbolos del modelo.
+def compute_symbol_stats(symbol_types: dict) -> dict:
+    """Calcula estadisticas agregadas de tipos de simbolos.
 
     Args:
-        symbol_types: Dict ``symbol -> type``.
-        model: PennyLaneModel de lambeq.
+        symbol_types: Dict symbol -> type.
 
     Returns:
-        Dict con conteos: ``n_nouns``, ``n_verbs``, ``n_adjs``, ``n_fan``,
-        ``n_function``, ``n_frozen``, ``n_trainable``, ``n_total``.
+        Dict con conteos: n_nouns, n_w2v_words, n_frozen, n_fan, n_trainable.
     """
-    n_nouns = 0
-    n_verbs = 0
-    n_adjs = 0
-    n_fan = 0
-    n_function = 0
-    n_frozen = 0
-    n_trainable = 0
-
-    for sym, weight in model.symbol_weight_map.items():
-        sym_str = str(sym) if not isinstance(sym, str) else sym
-        st = symbol_types.get(sym_str, "function")
-        if st == "noun":
-            n_nouns += 1
-        elif st == "verb":
-            n_verbs += 1
-        elif st == "adj":
-            n_adjs += 1
-        elif st == "fan":
-            n_fan += 1
-        else:
-            n_function += 1
-
-        if weight.requires_grad:
-            n_trainable += 1
-        else:
-            n_frozen += 1
-
+    from collections import Counter
+    counts = Counter(symbol_types.values())
     return {
-        "n_nouns": n_nouns,
-        "n_verbs": n_verbs,
-        "n_adjs": n_adjs,
-        "n_fan": n_fan,
-        "n_function": n_function,
-        "n_frozen": n_frozen,
-        "n_trainable": n_trainable,
-        "n_total": len(symbol_types),
+        'n_nouns': counts.get('noun', 0),
+        'n_w2v_words': counts.get('w2v_word', 0),
+        'n_frozen': counts.get('frozen', 0),
+        'n_fan': counts.get('fan', 0),
+        'n_trainable': counts.get('trainable', 0),
+        'n_total': len(symbol_types),
     }

@@ -220,6 +220,14 @@ def _gpu_info():
     return None, 0
 
 
+W2V_MODE = "none"
+"""Modo Word2Vec: 'none', 'nouns_fixed', 'all_init', 'fanin_only'."""
+W2V_NOUN_SET: set = set()
+"""Conjunto de palabras clasificadas como sustantivos."""
+W2V_WORD_SET: set = set()
+"""Conjunto de palabras con embedding Word2Vec (todas las palabras)."""
+
+
 def _worker_config():
     """Empaqueta las variables de config que los workers necesitan."""
     return {
@@ -229,12 +237,16 @@ def _worker_config():
         "N_LAYERS": N_LAYERS,
         "MAX_QUBITS": MAX_QUBITS,
         "MAX_SENTENCES": MAX_SENTENCES,
+        "W2V_MODE": W2V_MODE,
+        "W2V_NOUN_SET": W2V_NOUN_SET,
+        "W2V_WORD_SET": W2V_WORD_SET,
     }
 
 
 def _init_worker(config=None):
     """Inicializa parser y reader dentro de cada worker (no son pickleables)."""
     global MIN_NOUN_FREQ, OB_MAP_N, OB_MAP_T, N_LAYERS, MAX_QUBITS, MAX_SENTENCES
+    global W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET
     if config is not None:
         MIN_NOUN_FREQ = config["MIN_NOUN_FREQ"]
         OB_MAP_N = config["OB_MAP_N"]
@@ -242,6 +254,9 @@ def _init_worker(config=None):
         N_LAYERS = config["N_LAYERS"]
         MAX_QUBITS = config["MAX_QUBITS"]
         MAX_SENTENCES = config["MAX_SENTENCES"]
+        W2V_MODE = config.get("W2V_MODE", "none")
+        W2V_NOUN_SET = config.get("W2V_NOUN_SET", set())
+        W2V_WORD_SET = config.get("W2V_WORD_SET", set())
     # ── Suprimir warnings, barras internas y mensajes stderr ──
     import warnings
     warnings.filterwarnings("ignore")  # silenciar TODOS los warnings de Python
@@ -368,6 +383,40 @@ def _warmup_noop(_x):
     return f"GPU: CUDA {cuda_build} build" if cuda_build else "GPU: build CPU-only"
 
 
+def _mark_boxes_for_w2v(diag, w2v_mode, noun_set, word_set):
+    """Renombra cajas del diagrama con prefijos segun modo W2V.
+
+    Los prefijos son detectados posteriormente por ``w2v_encoding.py``
+    para aplicar el tratamiento Word2Vec correspondiente:
+
+    - ``NF_``: sustantivo fijo (nouns_fixed / fanin_only)
+    - ``W2V_``: palabra con Word2Vec (all_init)
+    - ``FZ_``: congelado (fanin_only, todo menos fan-in)
+    """
+    import re
+
+    for bx in diag.boxes:
+        name = bx.name.strip()
+        # No renombrar cajas estructurales ni fan-in
+        if "fan" in name.lower():
+            continue
+        if re.match(r'^(CAP|CUP|SWAP|Spider|Ket|Bra|[RH]|Rx|Ry|Rz|CR[xyz]|CX|Discard|Id|__)', name):
+            continue
+
+        # Extraer palabra base (sin anotaciones LaTeX)
+        base = name.split("$")[0].strip().lower()
+
+        if w2v_mode == "fanin_only":
+            # Congelar todo excepto fan-in
+            bx.name = f"FZ_{bx.name}"
+        elif w2v_mode == "nouns_fixed":
+            if base in noun_set:
+                bx.name = f"NF_{bx.name}"
+        elif w2v_mode == "all_init":
+            if base in word_set:
+                bx.name = f"W2V_{bx.name}"
+
+
 def _generate_one(args):
     """Worker: genera un circuito a partir de (idx, full_text, label).
 
@@ -400,6 +449,11 @@ def _generate_one(args):
 
                 fan_in = Box(name="fan in", dom=raw_diag.cod, cod=_T)
                 diag = raw_diag >> fan_in
+
+                # ── Word2Vec box marking (antes del ansatz) ──
+                if W2V_MODE != "none":
+                    _mark_boxes_for_w2v(diag, W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET)
+
                 circ = _ansatz(diag)
                 metrics = _circuit_metrics(circ)
 

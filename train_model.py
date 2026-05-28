@@ -528,7 +528,7 @@ def run_training(
             config.w2v_mode, config.init_scale,
         )
         symbol_meta = get_symbol_metadata(model, symbol_types, w2v_model)
-        symbol_stats = compute_symbol_stats(symbol_types, model)
+        symbol_stats = compute_symbol_stats(symbol_types)
 
         # Guardar metadatos de simbolos en archivo separado
         import json

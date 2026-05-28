@@ -73,6 +73,63 @@ def _load_circuits(circuits_dir: str) -> tuple[list, list]:
     return train_data, test_data
 
 
+def _build_word_sets(config, tokenized_texts):
+    """Construye conjuntos de palabras para marcado W2V en generacion.
+
+    Usa POS tagging sobre los textos tokenizados para identificar
+    sustantivos, y el vocabulario Word2Vec para palabras con embedding.
+
+    Args:
+        config: DisCoCircConfig.
+        tokenized_texts: Lista de listas de tokens.
+
+    Returns:
+        (noun_set, word_set) donde noun_set son sustantivos y word_set
+        son todas las palabras con embedding Word2Vec.
+    """
+    import nltk
+    try:
+        nltk.data.find('taggers/averaged_perceptron_tagger')
+    except LookupError:
+        nltk.download('averaged_perceptron_tagger', quiet=True)
+
+    from data_utils import (
+        train_word2vec, load_word2vec,
+    )
+
+    # Entrenar/cargar Word2Vec
+    w2v_path = os.path.join(
+        config.word2vec_dir,
+        f"w2v_{config.dataset}_d{config.v_word2vec}.model",
+    )
+    if os.path.exists(w2v_path):
+        w2v_model = load_word2vec(w2v_path)
+    else:
+        os.makedirs(config.word2vec_dir, exist_ok=True)
+        w2v_model = train_word2vec(
+            tokenized_texts, vector_size=config.v_word2vec, path=w2v_path
+        )
+
+    # Vocabulario Word2Vec
+    word_set = {w for w in w2v_model.wv.key_to_index}
+
+    # POS tagging para identificar sustantivos
+    noun_set: set = set()
+    for tokens in tokenized_texts:
+        if not tokens:
+            continue
+        tagged = nltk.pos_tag(tokens)
+        for word, pos in tagged:
+            if pos.startswith('NN'):  # NN, NNS, NNP, NNPS
+                noun_set.add(word.lower())
+
+    print(f"  Word2Vec vocab: {len(word_set)} palabras")
+    print(f"  Sustantivos detectados: {len(noun_set)}")
+    print(f"  Interseccion: {len(noun_set & word_set)}")
+
+    return noun_set, word_set
+
+
 def _run_generate(config) -> None:
     """Ejecuta la generacion de circuitos DisCoCirc.
 
@@ -82,6 +139,37 @@ def _run_generate(config) -> None:
     print("\n" + "=" * 70)
     print("MODO: GENERACION DE CIRCUITOS")
     print("=" * 70)
+
+    # ── Preparar word sets si W2V activo ──
+    noun_set: set = set()
+    word_set: set = set()
+    if config.w2v_mode != "none":
+        from data_utils import load_mc, load_imdb, tokenize
+
+        print("\nPreparando word sets para W2V...")
+        if config.dataset == "mc":
+            mc_dir = os.path.join(config.dataset_dir, "mc")
+            train_items, dev_items, test_items = load_mc(mc_dir)
+        elif config.dataset == "imdb":
+            train_items, dev_items, test_items = load_imdb(
+                config.dataset_dir,
+                subsample=config.n_train,
+                dev_split=config.dev_split,
+                seed=config.seed,
+            )
+        else:
+            raise ValueError(f"Dataset desconocido: {config.dataset}")
+
+        all_items = train_items + dev_items + test_items
+        all_texts = [text for _, text in all_items]
+        tokenized = [tokenize(t) for t in all_texts]
+        noun_set, word_set = _build_word_sets(config, tokenized)
+
+        # Pasar word sets a generate_circuits
+        import generate_circuits as gencirc
+        gencirc.W2V_MODE = config.w2v_mode
+        gencirc.W2V_NOUN_SET = noun_set
+        gencirc.W2V_WORD_SET = word_set
 
     # Aplicar monkey-patch antes de importar generate_circuits
     _apply_maverick_patch()
