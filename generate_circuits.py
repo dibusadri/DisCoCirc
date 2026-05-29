@@ -802,7 +802,7 @@ def main():
     print(f"  N_LAYERS:        {N_LAYERS}")
     print(f"  OB_MAP:          {{N: {OB_MAP_N}, T: {OB_MAP_T}}}")
     print(f"  N_WORKERS:       {N_WORKERS}")
-    mq_str = f"{MAX_QUBITS}  (state vector ≈ {2**MAX_QUBITS * 16 / 1e9:.1f} GB)" if MAX_QUBITS else "None (sin límite)"
+    mq_str = f"{MAX_QUBITS}  (state vector ~ {2**MAX_QUBITS * 16 / 1e9:.1f} GB)" if MAX_QUBITS else "None (sin limite)"
     print(f"  MAX_QUBITS:      {mq_str}")
     if N_WORKERS >= 2:
         est_ram = N_WORKERS * 3.5
