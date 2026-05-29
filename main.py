@@ -170,6 +170,7 @@ def _run_generate(config) -> None:
         gencirc.W2V_MODE = config.w2v_mode
         gencirc.W2V_NOUN_SET = noun_set
         gencirc.W2V_WORD_SET = word_set
+        gencirc.V_W2V = config.v_word2vec
 
     # Aplicar monkey-patch antes de importar generate_circuits
     _apply_maverick_patch()

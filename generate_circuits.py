@@ -226,6 +226,8 @@ W2V_NOUN_SET: set = set()
 """Conjunto de palabras clasificadas como sustantivos."""
 W2V_WORD_SET: set = set()
 """Conjunto de palabras con embedding Word2Vec (todas las palabras)."""
+V_W2V = 8
+"""Dimension de Word2Vec (controla n_single_qubit_params del ansatz)."""
 
 
 def _worker_config():
@@ -240,13 +242,14 @@ def _worker_config():
         "W2V_MODE": W2V_MODE,
         "W2V_NOUN_SET": W2V_NOUN_SET,
         "W2V_WORD_SET": W2V_WORD_SET,
+        "V_W2V": V_W2V,
     }
 
 
 def _init_worker(config=None):
     """Inicializa parser y reader dentro de cada worker (no son pickleables)."""
     global MIN_NOUN_FREQ, OB_MAP_N, OB_MAP_T, N_LAYERS, MAX_QUBITS, MAX_SENTENCES
-    global W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET
+    global W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET, V_W2V
     if config is not None:
         MIN_NOUN_FREQ = config["MIN_NOUN_FREQ"]
         OB_MAP_N = config["OB_MAP_N"]
@@ -257,6 +260,7 @@ def _init_worker(config=None):
         W2V_MODE = config.get("W2V_MODE", "none")
         W2V_NOUN_SET = config.get("W2V_NOUN_SET", set())
         W2V_WORD_SET = config.get("W2V_WORD_SET", set())
+        V_W2V = config.get("V_W2V", 8)
     # ── Suprimir warnings, barras internas y mensajes stderr ──
     import warnings
     warnings.filterwarnings("ignore")  # silenciar TODOS los warnings de Python
@@ -327,7 +331,9 @@ def _init_worker(config=None):
     # restauro torch.load original
     torch.load = _orig_torch_load
 
-    _ansatz = Sim4Ansatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS)
+    n_spq = V_W2V if W2V_MODE != "none" else 3
+    _ansatz = Sim4Ansatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS,
+                         n_single_qubit_params=n_spq)
 
 
 def _circuit_depth_parallel(circ):

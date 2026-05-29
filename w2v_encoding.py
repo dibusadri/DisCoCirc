@@ -47,14 +47,28 @@ def identify_word_types(symbols: list[str]) -> dict[str, str]:
     return types
 
 
-def word2vec_to_angle(word: str, w2v_model, default_angle: float = 0.0) -> float:
-    """Convierte un vector Word2Vec a un angulo de rotacion escalar.
+def word2vec_dim_to_angle(w2v_value: float) -> float:
+    """Convierte UNA dimension del vector Word2Vec a un angulo.
 
-    Usa la norma L2 del vector, normalizada a [-pi, pi].
+    Mapea el valor de la dimension a [-pi, pi] via tanh.
+
+    Args:
+        w2v_value: Valor de una dimension del vector Word2Vec.
+
+    Returns:
+        Angulo en radianes en [-pi, pi].
+    """
+    return float(np.pi * np.tanh(float(w2v_value)))
+
+
+def word2vec_to_angle(word: str, w2v_model, dim: int = 0,
+                      default_angle: float = 0.0) -> float:
+    """Convierte una dimension especifica del vector Word2Vec a un angulo.
 
     Args:
         word: Palabra a buscar en el modelo Word2Vec.
         w2v_model: Modelo Word2Vec de gensim.
+        dim: Indice de la dimension a usar (0..V-1).
         default_angle: Valor por defecto si la palabra no esta en el vocabulario.
 
     Returns:
@@ -62,10 +76,9 @@ def word2vec_to_angle(word: str, w2v_model, default_angle: float = 0.0) -> float
     """
     try:
         vec = w2v_model.wv[word]
-        norm = float(np.linalg.norm(vec))
-        angle = np.pi * np.tanh(norm / 3.0)
-        return float(angle)
-    except KeyError:
+        val = float(vec[dim % len(vec)])
+        return float(np.pi * np.tanh(val))
+    except (KeyError, IndexError):
         return default_angle
 
 
@@ -74,8 +87,8 @@ def _extract_base_from_prefixed(symbol: str) -> str:
 
     Ejemplos:
         'NF_man__n_0' -> 'man'
-        'W2V_tasty_n_n_0' -> 'tasty'
-        'FZ_bakes_n@n_n@n_0' -> 'bakes'
+        'W2V_tasty_n_n_5' -> 'tasty'
+        'FZ_bakes_n@n_n@n_3' -> 'bakes'
     """
     import re
 
@@ -88,6 +101,23 @@ def _extract_base_from_prefixed(symbol: str) -> str:
     # Extraer palabra base (antes del primer _ o $)
     base = symbol.split('_')[0].split('$')[0].strip()
     return base
+
+
+def _extract_dim_index(symbol: str) -> int:
+    """Extrae el indice de dimension del sufijo del simbolo.
+
+    Los simbolos de lambeq terminan en '_N' donde N es el indice
+    del parametro. Con n_single_qubit_params=V, N va de 0 a V-1.
+
+    Ejemplos:
+        'W2V_movie_n_n_0' -> 0
+        'W2V_movie_n_n_5' -> 5
+        'NF_man__n_3' -> 3
+    """
+    parts = symbol.rsplit('_', 1)
+    if len(parts) == 2 and parts[1].isdigit():
+        return int(parts[1])
+    return 0
 
 
 def apply_w2v_init(model, w2v_model, symbol_types, w2v_mode='none',
@@ -115,26 +145,31 @@ def apply_w2v_init(model, w2v_model, symbol_types, w2v_mode='none',
         sym_type = symbol_types.get(sym_str, 'trainable')
 
         if sym_type == 'noun' and w2v_mode in ('nouns_fixed',):
-            # Sustantivo fijo con angulo Word2Vec
+            # Sustantivo fijo: cada dimension W2V va a su propio simbolo
             base = _extract_base_from_prefixed(sym_str)
-            angle = word2vec_to_angle(base, w2v_model)
+            dim = _extract_dim_index(sym_str)
+            angle = word2vec_to_angle(base, w2v_model, dim=dim)
             with torch.no_grad():
                 weight.data.fill_(angle)
             weight.requires_grad = False
             frozen_count += 1
 
         elif sym_type == 'w2v_word' and w2v_mode in ('all_init',):
-            # Palabra inicializada desde Word2Vec (entrenable)
+            # Palabra inicializada: cada dimension W2V a su simbolo
             base = _extract_base_from_prefixed(sym_str)
-            angle = word2vec_to_angle(base, w2v_model, default_angle=0.0)
+            dim = _extract_dim_index(sym_str)
+            angle = word2vec_to_angle(base, w2v_model, dim=dim,
+                                      default_angle=0.0)
             with torch.no_grad():
                 weight.data.fill_(angle)
             w2v_init_count += 1
 
         elif sym_type == 'frozen' and w2v_mode in ('fanin_only',):
-            # Congelado con Word2Vec (o cero si no tiene embedding)
+            # Congelado: cada dimension W2V a su simbolo
             base = _extract_base_from_prefixed(sym_str)
-            angle = word2vec_to_angle(base, w2v_model, default_angle=0.0)
+            dim = _extract_dim_index(sym_str)
+            angle = word2vec_to_angle(base, w2v_model, dim=dim,
+                                      default_angle=0.0)
             with torch.no_grad():
                 weight.data.fill_(angle)
             weight.requires_grad = False
@@ -182,21 +217,30 @@ def get_symbol_metadata(model, symbol_types, w2v_model) -> dict:
     return metadata
 
 
-def compute_symbol_stats(symbol_types: dict) -> dict:
+def compute_symbol_stats(symbol_types: dict, model=None) -> dict:
     """Calcula estadisticas agregadas de tipos de simbolos.
 
     Args:
         symbol_types: Dict symbol -> type.
+        model: PennyLaneModel opcional para verificar requires_grad.
 
     Returns:
         Dict con conteos: n_nouns, n_w2v_words, n_frozen, n_fan, n_trainable.
     """
     from collections import Counter
     counts = Counter(symbol_types.values())
+
+    # Contar congelados reales (requires_grad=False)
+    frozen_real = 0
+    if model is not None:
+        for sym, weight in model.symbol_weight_map.items():
+            if not weight.requires_grad:
+                frozen_real += 1
+
     return {
         'n_nouns': counts.get('noun', 0),
         'n_w2v_words': counts.get('w2v_word', 0),
-        'n_frozen': counts.get('frozen', 0),
+        'n_frozen_actual': frozen_real,
         'n_fan': counts.get('fan', 0),
         'n_trainable': counts.get('trainable', 0),
         'n_total': len(symbol_types),
