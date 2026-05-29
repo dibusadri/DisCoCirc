@@ -254,6 +254,10 @@ class DisCoCircConfig:
         parser.add_argument("--scheduler", choices=["cosine", "plateau"],
                             default=SCHEDULER_TYPE,
                             help="Tipo de scheduler: cosine o plateau")
+        parser.add_argument("--T-0", type=int, default=T_0,
+                            help="T_0 para CosineAnnealingWarmRestarts")
+        parser.add_argument("--T-mult", type=int, default=T_MULT,
+                            help="T_mult para CosineAnnealingWarmRestarts")
         parser.add_argument("--seed", type=int, default=SEED)
 
         args = parser.parse_args(argv)
@@ -275,6 +279,8 @@ class DisCoCircConfig:
             lr=args.lr,
             batch_size=args.batch_size,
             scheduler_type=args.scheduler,
+            T_0=args.T_0,
+            T_mult=args.T_mult,
         )
 
         if args.circuits_dir is not None:
