@@ -540,6 +540,15 @@ def run_training(
         print(f"\nAVISO: w2v_mode={config.w2v_mode} pero no se proporciono "
               f"modelo Word2Vec. Usando inicializacion normal.")
 
+    # ── Guardar metadatos basicos (parametros totales) para todos los modos ──
+    if not symbol_meta:
+        import json
+        symbol_meta = {f"param_{i}": {"index": i} for i in range(n_params)}
+        meta_path = os.path.join(results_dir, "symbol_metadata.json")
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(symbol_meta, f, indent=2, ensure_ascii=False)
+        print(f"  Metadatos de {len(symbol_meta)} parametros guardados en: {meta_path}")
+
     # ── Warmup ──
     print("\nWarmup (forward+backward con 1 circuito mediano)...")
     warmup_time = warmup_estimate(model, train_circs, train_labels)
