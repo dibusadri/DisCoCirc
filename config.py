@@ -251,6 +251,8 @@ class DisCoCircConfig:
         parser.add_argument("--epochs", type=int, default=EPOCHS)
         parser.add_argument("--lr", type=float, default=LR)
         parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
+        parser.add_argument("--patience", type=int, default=PATIENCE,
+                            help="Early stopping patience")
         parser.add_argument("--scheduler", choices=["cosine", "plateau"],
                             default=SCHEDULER_TYPE,
                             help="Tipo de scheduler: cosine o plateau")
@@ -278,6 +280,7 @@ class DisCoCircConfig:
             epochs=args.epochs,
             lr=args.lr,
             batch_size=args.batch_size,
+            patience=args.patience,
             scheduler_type=args.scheduler,
             T_0=args.T_0,
             T_mult=args.T_mult,
