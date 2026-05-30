@@ -543,11 +543,12 @@ def run_training(
     # ── Guardar metadatos basicos (parametros totales) para todos los modos ──
     if not symbol_meta:
         import json
-        symbol_meta = {f"param_{i}": {"index": i} for i in range(n_params)}
+        n_symbols = len(model.symbols)
+        symbol_meta = {f"param_{i}": {"index": i} for i in range(n_symbols)}
         meta_path = os.path.join(results_dir, "symbol_metadata.json")
         with open(meta_path, "w", encoding="utf-8") as f:
             json.dump(symbol_meta, f, indent=2, ensure_ascii=False)
-        print(f"  Metadatos de {len(symbol_meta)} parametros guardados en: {meta_path}")
+        print(f"  Metadatos de {len(symbol_meta)} simbolos guardados en: {meta_path}")
 
     # ── Warmup ──
     print("\nWarmup (forward+backward con 1 circuito mediano)...")
