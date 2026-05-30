@@ -114,7 +114,7 @@ def _build_run_tag():
         f"{ds_prefix}{datetime.now().strftime('%H%M_%d%m%y')}"
         f"_r{N_TRAIN}_f{MAX_SENTENCES}_mnf{MIN_NOUN_FREQ}{nmax}"
     )
-    base = LOCAL_CIRCUITS if USE_LOCAL else Path("circuits")
+    base = LOCAL_CIRCUITS  # siempre usar ruta local (C:\TFM\circuits_discocirc\)
     return tag, base / tag
 
 # ───────────────────────── Logging ─────────────────────────
