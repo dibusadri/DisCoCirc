@@ -2,17 +2,17 @@
 generate_circuits.py
 ====================
 Genera circuitos DisCoCirc a partir de un dataset de texto (IMDb o MC) y
-los guarda a disco con métricas (profundidad, nº qubits, puertas, etc.).
+los guarda a disco con metricas (profundidad, no qubits, puertas, etc.).
 
 Datasets soportados:
-  - imdb         : reviews de películas (sentimiento, HuggingFace)
-  - mc           : frases cortas comida/software (clasificación, lambeq)
-  - mc_discocirc : multi-frase con correferencia (clasificación, lambeq)
+  - imdb         : reviews de peliculas (sentimiento, HuggingFace)
+  - mc           : frases cortas comida/software (clasificacion, lambeq)
+  - mc_discocirc : multi-frase con correferencia (clasificacion, lambeq)
 
 Uso:
     python generate_circuits.py
 
-Los circuitos se guardan en OUTPUT_DIR, en subcarpeta por ejecución
+Los circuitos se guardan en OUTPUT_DIR, en subcarpeta por ejecucion
 (e.g. 'circuits/290326_r5_f2_mnf2/').
 """
 
@@ -38,7 +38,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-# ───────────────────────── Configuración (valores por defecto) ─────────────────
+# ───────────────────────── Configuracion (valores por defecto) ─────────────────
 
 SEED = 69
 DATASET = "imdb"       # "imdb" | "mc" | "mc_discocirc"
@@ -49,7 +49,7 @@ MIN_NOUN_FREQ = 1
 N_LAYERS = 1
 OB_MAP_N = 1          # qubits por tipo noun
 OB_MAP_T = 1          # qubits por tipo text
-MAX_QUBITS = None      # None = sin límite; si se fija, reintenta con menos frases
+MAX_QUBITS = None      # None = sin limite; si se fija, reintenta con menos frases
 ETA_WARNING_HOURS = 8  # avisar si el ETA supera este umbral
 USE_LOCAL = False                           # True → almacenamiento local (evita OneDrive)
 LOCAL_CIRCUITS = Path(r"C:\TFM\circuits_discocirc")   # ruta local para circuitos
@@ -69,7 +69,7 @@ def _prompt_int(name, default):
 
 
 def _ask_config():
-    """Pregunta interactivamente si se quieren modificar los parámetros."""
+    """Pregunta interactivamente si se quieren modificar los parametros."""
     global SEED, N_TRAIN, N_TEST, MAX_SENTENCES, MIN_NOUN_FREQ
     global N_LAYERS, OB_MAP_N, OB_MAP_T, N_WORKERS, MAX_QUBITS
     global DATASET, USE_LOCAL
@@ -81,11 +81,11 @@ def _ask_config():
         DATASET = raw_ds
 
     # Almacenamiento local
-    raw_loc = input(f"¿Guardar en ruta local ({LOCAL_CIRCUITS})? (s/N): ").strip().lower()
+    raw_loc = input(f"Guardar en ruta local ({LOCAL_CIRCUITS})? (s/N): ").strip().lower()
     if raw_loc == "s":
         USE_LOCAL = True
 
-    resp = input("\n¿Introducir parámetros por teclado? (s/N): ").strip().lower()
+    resp = input("\nIntroducir parametros por teclado? (s/N): ").strip().lower()
     if resp == "s":
         print("  (pulsa Enter para mantener el valor por defecto)")
         N_TRAIN = _prompt_int("N_TRAIN", N_TRAIN)
@@ -93,11 +93,11 @@ def _ask_config():
         MAX_SENTENCES = _prompt_int("MAX_SENTENCES", MAX_SENTENCES)
         MIN_NOUN_FREQ = _prompt_int("MIN_NOUN_FREQ", MIN_NOUN_FREQ)
 
-        raw_mq = input(f"  MAX_QUBITS [{MAX_QUBITS or 'None (sin límite)'}]: ").strip()
+        raw_mq = input(f"  MAX_QUBITS [{MAX_QUBITS or 'None (sin limite)'}]: ").strip()
         if raw_mq and raw_mq.lower() != "none":
             MAX_QUBITS = int(raw_mq)
 
-        resp_adv = input("\n  ¿Parámetros avanzados? (s/N): ").strip().lower()
+        resp_adv = input("\n  Parametros avanzados? (s/N): ").strip().lower()
         if resp_adv == "s":
             SEED = _prompt_int("SEED", SEED)
             N_LAYERS = _prompt_int("N_LAYERS", N_LAYERS)
@@ -107,7 +107,7 @@ def _ask_config():
 
 
 def _build_run_tag():
-    """Genera el tag de ejecución y OUTPUT_DIR tras fijar la config."""
+    """Genera el tag de ejecucion y OUTPUT_DIR tras fijar la config."""
     ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
     nmax = f"_nmax{MAX_QUBITS}" if MAX_QUBITS else ""
     tag = (
@@ -116,6 +116,36 @@ def _build_run_tag():
     )
     base = LOCAL_CIRCUITS  # siempre usar ruta local (C:\TFM\circuits_discocirc\)
     return tag, base / tag
+
+
+def _find_resume_dir(base_dir, ds_prefix):
+    """Busca el directorio mas reciente en base_dir que contenga checkpoints
+    y coincida con el prefijo de dataset.
+
+    Args:
+        base_dir: Path al directorio base donde buscar.
+        ds_prefix: Prefijo del dataset ('' para imdb, 'mc_' para mc, etc.).
+
+    Returns:
+        Path al directorio mas reciente con checkpoints, o None si no hay.
+    """
+    if not base_dir.exists():
+        return None
+
+    matching = []
+    for d in base_dir.iterdir():
+        if not d.is_dir():
+            continue
+        if ds_prefix and not d.name.startswith(ds_prefix):
+            continue
+        if any(d.glob("*_checkpoint.pkl")):
+            matching.append(d)
+
+    if not matching:
+        return None
+
+    matching.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return matching[0]
 
 # ───────────────────────── Logging ─────────────────────────
 
@@ -169,7 +199,7 @@ _MC_FILES = {
 
 
 def _ensure_mc_files(variant):
-    """Descarga ficheros MC desde GitHub si no están en caché."""
+    """Descarga ficheros MC desde GitHub si no estan en cache."""
     import urllib.request
     _MC_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     for fname in _MC_FILES[variant]:
@@ -183,7 +213,7 @@ def _ensure_mc_files(variant):
 
 
 def _parse_mc_file(path):
-    """Lee fichero MC ('0  texto .' por línea) → [(label_onehot, text)]."""
+    """Lee fichero MC ('0  texto .' por linea) → [(label_onehot, text)]."""
     items = []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -212,7 +242,7 @@ def _gpu_info():
             log.info(
                 f"torch build CUDA {cuda_ver} detectado, pero "
                 f"torch.cuda.is_available()=False en proceso principal. "
-                f"Los workers usarán GPU si está disponible."
+                f"Los workers usaran GPU si esta disponible."
             )
             return f"CUDA {cuda_ver} (verificar en workers)", 0
     except Exception as e:
@@ -383,9 +413,9 @@ def _circuit_metrics(circ):
 
 
 def _warmup_noop(_x):
-    """Tarea trivial para forzar init de workers. También reporta GPU."""
+    """Tarea trivial para forzar init de workers. Tambien reporta GPU."""
     import torch
-    cuda_build = torch.version.cuda  # no inicializa CUDA runtime, solo lee la versión de build
+    cuda_build = torch.version.cuda  # no inicializa CUDA runtime, solo lee la version de build
     return f"GPU: CUDA {cuda_build} build" if cuda_build else "GPU: build CPU-only"
 
 
@@ -426,8 +456,8 @@ def _mark_boxes_for_w2v(diag, w2v_mode, noun_set, word_set):
 def _generate_one(args):
     """Worker: genera un circuito a partir de (idx, full_text, label).
 
-    Si MAX_QUBITS está fijado y el circuito lo excede, reintenta
-    con menos frases hasta llegar a 1.  Si aun así excede, falla.
+    Si MAX_QUBITS esta fijado y el circuito lo excede, reintenta
+    con menos frases hasta llegar a 1.  Si aun asi excede, falla.
     """
     idx, full_text, label = args
     t0 = time.time()
@@ -435,7 +465,7 @@ def _generate_one(args):
         from lambeq.backend.grammar import Box, Ty
 
         max_s = MAX_SENTENCES
-        # Solo reintentar con menos frases si hay límite de qubits
+        # Solo reintentar con menos frases si hay limite de qubits
         min_s = 1 if MAX_QUBITS is not None else max_s
 
         for n_sents in range(max_s, min_s - 1, -1):
@@ -450,7 +480,7 @@ def _generate_one(args):
 
                 if raw_diag is None or len(raw_diag.cod) == 0:
                     raise ValueError(
-                        f"Diagrama vacío. Texto: '{text[:80]}'"
+                        f"Diagrama vacio. Texto: '{text[:80]}'"
                     )
 
                 fan_in = Box(name="fan in", dom=raw_diag.cod, cod=_T)
@@ -463,14 +493,14 @@ def _generate_one(args):
                 circ = _ansatz(diag)
                 metrics = _circuit_metrics(circ)
 
-                # Comprobar límite de qubits
+                # Comprobar limite de qubits
                 if MAX_QUBITS is not None and metrics["n_qubits"] > MAX_QUBITS:
                     raise ValueError(
                         f"Circuito con {metrics['n_qubits']} qubits > "
                         f"MAX_QUBITS={MAX_QUBITS}"
                     )
 
-                # Éxito
+                # Exito
                 metrics["n_sentences_used"] = n_sents
                 circ_bytes = pickle.dumps(circ)
                 elapsed = time.time() - t0
@@ -486,7 +516,7 @@ def _generate_one(args):
             except Exception:
                 if n_sents > min_s:
                     continue  # reintentar con menos frases
-                raise  # sin más reintentos, propagar error
+                raise  # sin mas reintentos, propagar error
 
     except Exception:
         import traceback
@@ -554,7 +584,7 @@ def load_and_prepare_data():
     else:
         raise ValueError(f"Dataset desconocido: {DATASET}")
 
-    # Ajustar si se piden más textos de los disponibles
+    # Ajustar si se piden mas textos de los disponibles
     if N_TRAIN > len(train_raw):
         log.warning(f"N_TRAIN={N_TRAIN} > disponibles ({len(train_raw)}). Ajustado.")
         N_TRAIN = len(train_raw)
@@ -576,31 +606,89 @@ def load_and_prepare_data():
     return train_items, test_items
 
 
-def generate_batch(items, desc, split_name, pool=None):
-    """Genera circuitos. Usa pool si se proporciona, si no secuencial."""
-    total = len(items)
-    results = []
-    success = 0
-    fail = 0
-    times = []
+def generate_batch(items, desc, split_name, pool=None, previous_results=None):
+    """Genera circuitos. Usa pool si se proporciona, si no secuencial.
+
+    Incluye resiliencia frente a crashes de workers: si el pipe IPC
+    del pool se corrompe, captura la excepcion y procesa los items
+    restantes secuencialmente. Ademas guarda checkpoints incrementales
+    cada 10% para no perder todo el trabajo si el proceso principal
+    crashea.
+
+    Args:
+        items: Lista de (idx, text, label) a procesar.
+        desc: Descripcion para la barra de progreso.
+        split_name: Nombre del split (train/test).
+        pool: Pool de multiprocessing o None para secuencial.
+        previous_results: Resultados previos cargados desde checkpoint.
+                          Si se proporciona, se filtran los items ya procesados.
+    """
+    original_total = len(items)
+
+    if previous_results:
+        results = list(previous_results)
+        completed_indices = {r["idx"] for r in previous_results}
+        # Filtrar items ya procesados
+        items = [item for item in items if item[0] not in completed_indices]
+        if not items:
+            log.info(
+                f"[{split_name}] Ya completado: {len(results)} circuitos. "
+                f"Nada que procesar."
+            )
+            return results
+        log.info(
+            f"[{split_name}] Reanudando: {len(results)} procesados, "
+            f"{len(items)} pendientes."
+        )
+        success = sum(1 for r in previous_results if r["error"] is None)
+        fail = sum(1 for r in previous_results if r["error"] is not None)
+        times = [r["time"] for r in previous_results]
+        total = original_total
+    else:
+        results = []
+        completed_indices = set()
+        success = 0
+        fail = 0
+        times = []
+        total = original_total
+
     milestone = max(1, total // 10)  # cada 10%
     eff_workers = N_WORKERS if pool is not None else 1
 
+    pending = len(items)
     if pool is not None:
-        log.info(f"Generando {total} circuitos ({split_name}) con {N_WORKERS} workers...")
+        log.info(f"Generando {pending} circuitos ({split_name}) con {N_WORKERS} workers...")
     else:
-        log.info(f"Generando {total} circuitos ({split_name}) secuencialmente...")
+        log.info(f"Generando {pending} circuitos ({split_name}) secuencialmente...")
     t_start = time.time()
 
-    # Generador que abstrae pool vs secuencial
+    # Generador que abstrae pool vs secuencial, con fallback ante crash de worker
     def _iter_results():
+        nonlocal pool
         if pool is not None:
-            yield from pool.imap_unordered(_generate_one, items)
+            try:
+                for result in pool.imap_unordered(_generate_one, items):
+                    completed_indices.add(result['idx'])
+                    yield result
+            except (OSError, AssertionError, EOFError, pickle.PickleError) as e:
+                log.error(
+                    f"[{split_name}] Error de comunicacion con pool: {e}. "
+                    f"Procesando {total - len(completed_indices)} items "
+                    f"restantes secuencialmente..."
+                )
+                if pool is not None:
+                    pool.terminate()
+                    pool = None
+                # Fallback secuencial para items no completados
+                for item in items:
+                    if item[0] not in completed_indices:
+                        yield _generate_one(item)
         else:
             for item in items:
                 yield _generate_one(item)
 
-    pbar = tqdm(total=total, desc=desc, unit="circ", dynamic_ncols=True, disable=False)
+    pbar = tqdm(total=total, desc=desc, unit="circ", dynamic_ncols=True, disable=False,
+                initial=len(results))
     for result in _iter_results():
         results.append(result)
         times.append(result["time"])
@@ -643,6 +731,16 @@ def generate_batch(items, desc, split_name, pool=None):
                     f"supera {ETA_WARNING_HOURS}h. "
                     f"Considera reducir N_TRAIN/N_TEST o parar con Ctrl+C."
                 )
+
+            # Guardar checkpoint incremental para no perder todo el trabajo
+            # si el proceso crashea entre milestones
+            try:
+                save_results(results, split_name, checkpoint=True)
+            except Exception as e:
+                log.warning(
+                    f"[{split_name}] No se pudo guardar checkpoint: {e}"
+                )
+
     pbar.close()
 
     t_total = time.time() - t_start
@@ -653,8 +751,19 @@ def generate_batch(items, desc, split_name, pool=None):
     return results
 
 
-def save_results(results, split_name):
-    """Guarda circuitos y métricas a disco."""
+def save_results(results, split_name, checkpoint=False):
+    """Guarda circuitos y metricas a disco.
+
+    Args:
+        results: Lista de resultados de generacion de circuitos.
+        split_name: Nombre del split (train/test).
+        checkpoint: Si es True, guarda en un archivo temporal de checkpoint
+                    ({split_name}_circuits_checkpoint.pkl) que se sobrescribe
+                    en cada llamada. Si es False, guarda en la ruta definitiva.
+
+    Cuando checkpoint=True, tambien guarda los resultados completos
+    en {split_name}_results_checkpoint.pkl para permitir reanudacion.
+    """
     circuits = []
     metrics_rows = []
 
@@ -671,17 +780,68 @@ def save_results(results, split_name):
             }
         )
 
-    pkl_path = OUTPUT_DIR / f"{split_name}_circuits.pkl"
-    with open(pkl_path, "wb") as f:
-        pickle.dump(circuits, f)
-    log.info(f"Circuitos guardados: {pkl_path} ({len(circuits)} circuitos)")
+    if checkpoint:
+        pkl_path = OUTPUT_DIR / f"{split_name}_circuits_checkpoint.pkl"
+        csv_path = OUTPUT_DIR / f"metrics_{split_name}_checkpoint.csv"
+        results_path = OUTPUT_DIR / f"{split_name}_results_checkpoint.pkl"
+    else:
+        pkl_path = OUTPUT_DIR / f"{split_name}_circuits.pkl"
+        csv_path = OUTPUT_DIR / f"metrics_{split_name}.csv"
 
-    csv_path = OUTPUT_DIR / f"metrics_{split_name}.csv"
+    with open(pkl_path, "wb") as f:
+        pickle.dump(circuits, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+    if checkpoint:
+        # Guardar resultados completos para permitir reanudacion
+        with open(results_path, "wb") as f:
+            pickle.dump(results, f, protocol=pickle.HIGHEST_PROTOCOL)
+        log.debug(
+            f"Checkpoint guardado: {pkl_path} ({len(circuits)} circuitos)"
+        )
+    else:
+        log.info(f"Circuitos guardados: {pkl_path} ({len(circuits)} circuitos)")
+
     df = pd.DataFrame(metrics_rows)
     df.to_csv(csv_path, index=False)
-    log.info(f"Métricas guardadas: {csv_path}")
+
+    if checkpoint:
+        log.debug(f"Metricas checkpoint guardadas: {csv_path}")
+    else:
+        log.info(f"Metricas guardadas: {csv_path}")
 
     return circuits, df
+
+
+def load_checkpoint(split_name):
+    """Carga resultados de checkpoint para un split si existen.
+
+    Args:
+        split_name: Nombre del split (train/test).
+
+    Returns:
+        Tuple (results, completed_indices):
+            results: Lista de resultados previos (vacia si no hay checkpoint).
+            completed_indices: Set de indices ya procesados (vacio si no hay).
+    """
+    results_path = OUTPUT_DIR / f"{split_name}_results_checkpoint.pkl"
+
+    if not results_path.exists():
+        log.info(f"[{split_name}] No se encontro checkpoint. Empezando desde cero.")
+        return [], set()
+
+    log.info(f"[{split_name}] Cargando checkpoint: {results_path}")
+    with open(results_path, "rb") as f:
+        results = pickle.load(f)
+
+    completed_indices = {r["idx"] for r in results}
+    n_ok = sum(1 for r in results if r["error"] is None)
+    n_fail = sum(1 for r in results if r["error"] is not None)
+    log.info(
+        f"[{split_name}] Checkpoint cargado: {len(results)} circuitos "
+        f"(ok={n_ok}, fail={n_fail})."
+    )
+
+    return results, completed_indices
 
 
 def print_summary(df, split_name):
@@ -707,16 +867,16 @@ def print_summary(df, split_name):
         reduced = ok[ok["n_sentences_used"] < MAX_SENTENCES]
         if not reduced.empty:
             print(f"  Reducidos        — {len(reduced)} circuitos generados con menos frases"
-                  f" (mín: {int(reduced['n_sentences_used'].min())} frases)")
+                  f" (min: {int(reduced['n_sentences_used'].min())} frases)")
 
 
 def plot_histograms(df_train, df_test):
-    """Genera histogramas de las métricas más relevantes de los circuitos."""
+    """Genera histogramas de las metricas mas relevantes de los circuitos."""
     ok_train = df_train[df_train["n_qubits"].notna()].copy()
     ok_test = df_test[df_test["n_qubits"].notna()].copy()
 
     metrics = [
-        ("n_qubits", "Nº de qubits"),
+        ("n_qubits", "No de qubits"),
         ("depth_parallel", "Profundidad paralela"),
         ("n_gates_total", "Puertas totales"),
         ("n_2qubit_gates", "Puertas 2-qubit"),
@@ -744,7 +904,7 @@ def plot_histograms(df_train, df_test):
         ax.set_ylabel("Circuitos")
         ax.legend(fontsize=8)
 
-    # Último panel: tasa de éxito
+    # Ultimo panel: tasa de exito
     ax = axes[-1]
     ok_tr = len(ok_train)
     fail_tr = len(df_train) - ok_tr
@@ -757,13 +917,13 @@ def plot_histograms(df_train, df_test):
     ax.set_xticks(x)
     ax.set_xticklabels(["Train", "Test"])
     ax.set_ylabel("Circuitos")
-    ax.set_xlabel("Éxito / Fallo")
+    ax.set_xlabel("Exito / Fallo")
     ax.legend(fontsize=8)
 
     n_total = len(df_train) + len(df_test)
     n_ok = ok_tr + ok_te
     fig.suptitle(
-        f"Métricas de circuitos generados  —  "
+        f"Metricas de circuitos generados  —  "
         f"{n_ok}/{n_total} exitosos ({100*n_ok/n_total:.0f}%)\n"
         f"MAX_SENTENCES={MAX_SENTENCES}  MIN_NOUN_FREQ={MIN_NOUN_FREQ}  "
         f"OB_MAP={{N:{OB_MAP_N}, T:{OB_MAP_T}}}  N_LAYERS={N_LAYERS}",
@@ -776,7 +936,7 @@ def plot_histograms(df_train, df_test):
     log.info(f"Histogramas guardados: {fig_path}")
 
 
-def main():
+def main(resume=False):
     global OUTPUT_DIR
 
     t_global = time.time()
@@ -788,11 +948,23 @@ def main():
     # Cargar datos primero (puede ajustar N_TRAIN/N_TEST si exceden el dataset)
     train_items, test_items = load_and_prepare_data()
 
-    # Construir tag con N_TRAIN/N_TEST ya ajustados
-    _RUN_TAG, OUTPUT_DIR = _build_run_tag()
+    # Construir tag con N_TRAIN/N_TEST ya ajustados (o detectar dir existente si --resume)
+    if resume:
+        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+        existing = _find_resume_dir(LOCAL_CIRCUITS, ds_prefix)
+        if existing:
+            OUTPUT_DIR = existing
+            log.info(f"Modo resume: reanudando en {OUTPUT_DIR}")
+        else:
+            _RUN_TAG, OUTPUT_DIR = _build_run_tag()
+            log.warning(
+                "Modo resume sin checkpoint previo. Empezando desde cero."
+            )
+    else:
+        _RUN_TAG, OUTPUT_DIR = _build_run_tag()
 
     print("=" * 70)
-    print("GENERATE_CIRCUITS.PY — Generación de circuitos DisCoCirc")
+    print("GENERATE_CIRCUITS.PY — Generacion de circuitos DisCoCirc")
     print("=" * 70)
 
     gpu_name, vram_gb = _gpu_info()
@@ -818,7 +990,7 @@ def main():
             print(f"  VRAM estimada:   ~{est_vram:.1f} GB ({N_WORKERS} × ~1.8 GB)")
             if est_vram > vram_gb * 0.85:
                 log.warning(
-                    f"⚠ VRAM estimada ({est_vram:.1f} GB) cerca del límite "
+                    f"⚠ VRAM estimada ({est_vram:.1f} GB) cerca del limite "
                     f"({vram_gb:.1f} GB). Considera reducir N_WORKERS."
                 )
     print(f"  OUTPUT_DIR:      {OUTPUT_DIR.resolve()}")
@@ -853,7 +1025,8 @@ def main():
     pool = None
     if N_WORKERS >= 2:
         log.info(f"Creando pool de {N_WORKERS} workers (cada uno carga Maverick + DepCCG)...")
-        pool = mp.Pool(N_WORKERS, initializer=_init_worker, initargs=(_worker_config(),))
+        pool = mp.Pool(N_WORKERS, initializer=_init_worker, initargs=(_worker_config(),),
+                       maxtasksperchild=1)
         # Forzar warm-up: enviar tareas dummy para que los workers inicialicen
         log.info("Esperando a que los workers carguen modelos...")
         gpu_reports = list(pool.imap(_warmup_noop, range(N_WORKERS)))
@@ -867,9 +1040,20 @@ def main():
         _init_worker(_worker_config())
         log.info("Parser y Maverick listos.")
 
+    # --- Cargar checkpoints si se reanuda ---
+    if resume:
+        prev_train, _train_completed = load_checkpoint("train")
+        prev_test, _test_completed = load_checkpoint("test")
+    else:
+        prev_train, prev_test = [], []
+
     # --- Generar circuitos ---
-    train_results = generate_batch(train_items, "Train", "train", pool)
-    test_results = generate_batch(test_items, "Test", "test", pool)
+    train_results = list(generate_batch(
+        train_items, "Train", "train", pool, previous_results=prev_train
+    ))
+    test_results = list(generate_batch(
+        test_items, "Test", "test", pool, previous_results=prev_test
+    ))
 
     if pool:
         pool.close()
@@ -878,6 +1062,18 @@ def main():
     # --- Guardar ---
     _, df_train = save_results(train_results, "train")
     _, df_test = save_results(test_results, "test")
+
+    # --- Limpiar archivos de checkpoint tras finalizar con exito ---
+    for split_name in ("train", "test"):
+        for suffix in (
+            "_circuits_checkpoint.pkl",
+            "_metrics_checkpoint.csv",
+            "_results_checkpoint.pkl",
+        ):
+            cp_path = OUTPUT_DIR / f"{split_name}{suffix}"
+            if cp_path.exists():
+                cp_path.unlink()
+                log.debug(f"Checkpoint eliminado: {cp_path}")
 
     # --- Resumen e histogramas ---
     print_summary(df_train, "train")
@@ -892,7 +1088,7 @@ def main():
     print("=" * 70)
 
 
-def generate_and_save(config) -> None:
+def generate_and_save(config, resume=False) -> None:
     """Genera circuitos DisCoCirc usando un objeto DisCoCircConfig.
 
     Configura las variables globales del modulo desde el objeto Config
@@ -901,6 +1097,8 @@ def generate_and_save(config) -> None:
 
     Args:
         config: Objeto DisCoCircConfig con los parametros de generacion.
+        resume: Si es True, busca el directorio mas reciente con checkpoints
+                y reanuda desde ahi en lugar de crear uno nuevo.
     """
     global DATASET, SEED, N_TRAIN, N_TEST, MAX_SENTENCES, MIN_NOUN_FREQ
     global N_LAYERS, OB_MAP_N, OB_MAP_T, MAX_QUBITS, N_WORKERS, USE_LOCAL
@@ -920,23 +1118,58 @@ def generate_and_save(config) -> None:
     # Usar directorio de circuitos del config
     global OUTPUT_DIR
     circuits_base = Path(config.circuits_dir)
-
-    # Generar tag y directorio de salida
     ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
-    nmax = f"_nmax{MAX_QUBITS}" if MAX_QUBITS else ""
-    tag = (
-        f"{ds_prefix}{datetime.now().strftime('%H%M_%d%m%y')}"
-        f"_r{N_TRAIN}_f{MAX_SENTENCES}_mnf{MIN_NOUN_FREQ}{nmax}"
-    )
-    OUTPUT_DIR = circuits_base / tag
+
+    if resume:
+        existing = _find_resume_dir(circuits_base, ds_prefix)
+        if existing:
+            OUTPUT_DIR = existing
+            log.info(f"Modo resume: reanudando en {OUTPUT_DIR}")
+        else:
+            # Fallback: crear directorio nuevo
+            nmax = f"_nmax{MAX_QUBITS}" if MAX_QUBITS else ""
+            tag = (
+                f"{ds_prefix}{datetime.now().strftime('%H%M_%d%m%y')}"
+                f"_r{N_TRAIN}_f{MAX_SENTENCES}_mnf{MIN_NOUN_FREQ}{nmax}"
+            )
+            OUTPUT_DIR = circuits_base / tag
+            log.warning(
+                "Modo resume sin checkpoint previo. "
+                f"Creando nuevo directorio: {OUTPUT_DIR}"
+            )
+    else:
+        nmax = f"_nmax{MAX_QUBITS}" if MAX_QUBITS else ""
+        tag = (
+            f"{ds_prefix}{datetime.now().strftime('%H%M_%d%m%y')}"
+            f"_r{N_TRAIN}_f{MAX_SENTENCES}_mnf{MIN_NOUN_FREQ}{nmax}"
+        )
+        OUTPUT_DIR = circuits_base / tag
 
     if N_WORKERS >= 2:
         mp.set_start_method("spawn", force=True)
-    main()
+    main(resume=resume)
 
 
 if __name__ == "__main__":
     _ask_config()
+
+    # Parsear --resume de linea de comandos
+    resume = "--resume" in sys.argv
+
+    if resume:
+        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+        existing = _find_resume_dir(LOCAL_CIRCUITS, ds_prefix)
+        if existing:
+            log.info(
+                f"Modo resume: se reanudara en directorio existente "
+                f"(detectado por main())"
+            )
+        else:
+            log.warning(
+                "Modo resume pero no se encontro directorio con checkpoints. "
+                "Se creara uno nuevo en main()."
+            )
+
     if N_WORKERS >= 2:
         mp.set_start_method("spawn", force=True)
-    main()
+    main(resume=resume)

@@ -130,11 +130,12 @@ def _build_word_sets(config, tokenized_texts):
     return noun_set, word_set
 
 
-def _run_generate(config) -> None:
+def _run_generate(config, resume: bool = False) -> None:
     """Ejecuta la generacion de circuitos DisCoCirc.
 
     Args:
         config: DisCoCircConfig con parametros de generacion.
+        resume: Si es True, reanuda desde el ultimo checkpoint.
     """
     print("\n" + "=" * 70)
     print("MODO: GENERACION DE CIRCUITOS")
@@ -176,7 +177,7 @@ def _run_generate(config) -> None:
     _apply_maverick_patch()
 
     from generate_circuits import generate_and_save
-    generate_and_save(config)
+    generate_and_save(config, resume=resume)
 
 
 def _run_train(config) -> dict:
@@ -281,9 +282,10 @@ def main(argv: list[str] | None = None) -> None:
     # Detectar flags de accion antes del parseo normal
     do_generate = "--generate" in argv
     do_train = "--train" in argv
+    do_resume = "--resume" in argv
 
     # Limpiar flags de accion para que argparse no falle
-    argv_clean = [a for a in argv if a not in ("--generate", "--train")]
+    argv_clean = [a for a in argv if a not in ("--generate", "--train", "--resume")]
 
     # Si no se especifica ninguna accion, mostrar ayuda
     if not do_generate and not do_train:
@@ -332,7 +334,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         # ── Generar circuitos ──
         if do_generate:
-            _run_generate(config)
+            _run_generate(config, resume=do_resume)
 
         # ── Entrenar ──
         if do_train:

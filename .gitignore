@@ -11,3 +11,5 @@ datasets/imdb/
 *.pickle
 *.log
 depccg_src/
+Diagramas_DisCoCat_DisCoCirc.ipynb
+images/
