@@ -188,6 +188,9 @@ _MC_BASE_URL = (
 )
 _MC_CACHE_DIR = Path("datasets") / "mc"
 
+# NOTA: mc usa el dataset base de una sola frase desde GitHub.
+# mc_discocirc usa el de varias frases con correferencia.
+# Ambos se descargan automaticamente la primera vez.
 _MC_FILES = {
     "mc": ("mc_train_data.txt", "mc_test_data.txt", "mc_dev_data.txt"),
     "mc_discocirc": (
@@ -549,27 +552,27 @@ def _load_imdb():
 
 
 def _load_mc():
-    """Carga dataset MC desde SASQuaTCh/datasets/mc/ (train+dev → train, test → test)."""
+    """Carga dataset MC desde GitHub (Quantinuum/lambeq-docs).
+
+    Dos variantes:
+      - 'mc' (base): una sola frase por texto, dataset clasico de la literatura.
+      - 'mc_discocirc': varias frases con correferencia para DisCoCirc.
+
+    Ambos se descargan automaticamente desde GitHub la primera vez.
+    train+dev se combinan en train (train_model.py hace su propio split).
+    """
+    _ensure_mc_files(DATASET)
+
     if DATASET == "mc_discocirc":
-        # mc_discocirc usa ficheros especificos en datasets/mc/
-        _ensure_mc_files(DATASET)
         prefix = "discocirc_mc"
-        train_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_train_data.txt")
-        dev_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_dev_data.txt")
-        test_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_test_data.txt")
-        train_raw.extend(dev_raw)
     else:
-        # mc usa los datos de SASQuaTCh/datasets/mc/
-        mc_dir = os.path.join(
-            os.path.dirname(__file__), "..", "SASQuaTCh", "datasets", "mc"
-        )
-        mc_dir = os.path.normpath(mc_dir)
-        train_int, dev_int, test_int = _data_load_mc(mc_dir)
-        # Convertir a formato one-hot (compatible con el resto del codigo)
-        train_raw = [(map_label(lbl), text) for lbl, text in train_int]
-        dev_raw = [(map_label(lbl), text) for lbl, text in dev_int]
-        test_raw = [(map_label(lbl), text) for lbl, text in test_int]
-        train_raw.extend(dev_raw)  # dev → train (train_model.py hace su propio split)
+        prefix = "mc"
+
+    train_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_train_data.txt")
+    dev_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_dev_data.txt")
+    test_raw = _parse_mc_file(_MC_CACHE_DIR / f"{prefix}_test_data.txt")
+    train_raw.extend(dev_raw)  # dev → train (train_model.py hace su propio split)
+
     log.info(f"Dataset {DATASET}: {len(train_raw)} train (inc. dev), {len(test_raw)} test")
     return train_raw, test_raw
 
