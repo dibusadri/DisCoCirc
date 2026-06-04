@@ -269,6 +269,8 @@ def save_summary(
     symbol_stats: dict | None = None,
     time_w2v_seconds: float = 0.0,
     time_circuits_generation_seconds: float = 0.0,
+    n_params: int = 0,
+    n_trainable: int = 0,
 ) -> str:
     """Guarda un resumen de la ejecucion como JSON.
 
@@ -303,6 +305,8 @@ def save_summary(
         "best_dev_loss": min(history["dev_loss"]) if history["dev_loss"] else 0.0,
         "epochs_completed": len(history["train_loss"]),
         "w2v_mode": w2v_mode,
+        "n_params": n_params,
+        "n_trainable": n_trainable,
         "config": config,
     }
     if symbol_stats:

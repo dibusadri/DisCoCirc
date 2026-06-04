@@ -509,7 +509,9 @@ def run_training(
     model.initialise_weights()
     print(f"  Simbolos (parametros compartidos): {len(model.symbols)}")
     n_params = sum(p.numel() for p in model.parameters())
+    n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"  Parametros totales: {n_params}")
+    print(f"  Parametros entrenables: {n_trainable}")
 
     # ── Word2Vec encoding ──
     symbol_meta: dict = {}
@@ -611,6 +613,8 @@ def run_training(
         symbol_stats=symbol_stats,
         time_w2v_seconds=t_w2v,
         time_circuits_generation_seconds=t_circuits,
+        n_params=n_params,
+        n_trainable=n_trainable,
     )
 
     # ── Mostrar tiempos ──
