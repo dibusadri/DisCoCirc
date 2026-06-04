@@ -1017,6 +1017,7 @@ def main(resume=False):
         "ob_map_n": OB_MAP_N,
         "ob_map_t": OB_MAP_T,
         "n_workers": N_WORKERS,
+        "v_word2vec": V_W2V,
         "gpu": gpu_name,
         "vram_gb": round(vram_gb, 1) if gpu_name else None,
         "start_time": start_dt.isoformat(),
