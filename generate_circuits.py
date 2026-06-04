@@ -57,7 +57,7 @@ LOCAL_CIRCUITS = Path(r"C:\TFM\circuits_discocirc")   # ruta local para circuito
 # Workers: cada uno carga Maverick+DepCCG (~3.5 GB RAM + ~1.8 GB VRAM).
 # Con 32 GB RAM / 8 GB VRAM, 2 workers van sobrados.
 # Pon 1 para modo secuencial (sin multiprocessing).
-N_WORKERS = 2
+N_WORKERS = 3
 
 
 def _prompt_int(name, default):
@@ -364,7 +364,7 @@ def _init_worker(config=None):
     # restauro torch.load original
     torch.load = _orig_torch_load
 
-    n_spq = V_W2V if W2V_MODE != "none" else 3
+    n_spq = V_W2V
     _ansatz = Sim4Ansatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS,
                          n_single_qubit_params=n_spq)
 

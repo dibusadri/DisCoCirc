@@ -41,7 +41,7 @@ MAX_SENTENCES: int = 5
 MIN_NOUN_FREQ: int = 1
 """Frecuencia minima de un sustantivo para crear tipo atomico."""
 
-N_WORKERS: int = 2
+N_WORKERS: int = 3
 """Numero de workers para generacion de circuitos con multiprocessing."""
 
 LR: float = 1e-3

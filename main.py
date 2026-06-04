@@ -172,6 +172,10 @@ def _run_generate(config, resume: bool = False) -> None:
         gencirc.W2V_NOUN_SET = noun_set
         gencirc.W2V_WORD_SET = word_set
         gencirc.V_W2V = config.v_word2vec
+    else:
+        # Pasar v_word2vec aunque w2v_mode sea none (controla n_single_qubit_params)
+        import generate_circuits as gencirc
+        gencirc.V_W2V = config.v_word2vec
 
     # Aplicar monkey-patch antes de importar generate_circuits
     _apply_maverick_patch()
