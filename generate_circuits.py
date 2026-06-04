@@ -983,6 +983,7 @@ def main(resume=False):
     print(f"  N_LAYERS:        {N_LAYERS}")
     print(f"  OB_MAP:          {{N: {OB_MAP_N}, T: {OB_MAP_T}}}")
     print(f"  N_WORKERS:       {N_WORKERS}")
+    print(f"  V_W2V:           {V_W2V}  (→ n_single_qubit_params={V_W2V})")
     mq_str = f"{MAX_QUBITS}  (state vector ~ {2**MAX_QUBITS * 16 / 1e9:.1f} GB)" if MAX_QUBITS else "None (sin limite)"
     print(f"  MAX_QUBITS:      {mq_str}")
     if N_WORKERS >= 2:
@@ -1106,6 +1107,7 @@ def generate_and_save(config, resume=False) -> None:
     """
     global DATASET, SEED, N_TRAIN, N_TEST, MAX_SENTENCES, MIN_NOUN_FREQ
     global N_LAYERS, OB_MAP_N, OB_MAP_T, MAX_QUBITS, N_WORKERS, USE_LOCAL
+    global V_W2V
 
     DATASET = config.dataset
     SEED = config.seed
@@ -1118,6 +1120,7 @@ def generate_and_save(config, resume=False) -> None:
     OB_MAP_T = config.ob_map_t
     MAX_QUBITS = config.max_qubits
     N_WORKERS = config.n_workers
+    V_W2V = config.v_word2vec
 
     # Usar directorio de circuitos del config
     global OUTPUT_DIR
