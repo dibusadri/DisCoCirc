@@ -282,35 +282,6 @@ def _worker_config():
         "N_VERB_PARAMS": N_VERB_PARAMS,
     }
 
-
-class _SimpleAnsatz(Sim4Ansatz):
-    """Sim4Ansatz con numero configurable de parametros multi-qubit.
-
-    Para cajas de 1 qubit: usa n_single_qubit_params (como Sim4Ansatz).
-    Para cajas multi-qubit: usa exactamente n_verb_params parametros,
-    cada uno como una puerta CRx entre qubits consecutivos.
-    """
-
-    def __init__(self, ob_map, n_layers, n_single_qubit_params, n_verb_params=1):
-        super().__init__(ob_map, n_layers, n_single_qubit_params)
-        self.n_verb_params = n_verb_params
-
-    def params_shape(self, n_qubits):
-        if n_qubits == 1:
-            return super().params_shape(n_qubits)
-        return (self.n_verb_params,)
-
-    def circuit(self, n_qubits, params):
-        if n_qubits == 1:
-            return super().circuit(n_qubits, params)
-        circuit = Id(n_qubits)
-        for i in range(self.n_verb_params):
-            ctrl = i % (n_qubits - 1)
-            tgt = ctrl + 1
-            circuit = circuit.CRx(params[i], ctrl, tgt)
-        return circuit
-
-
 def _init_worker(config=None):
     """Inicializa parser y reader dentro de cada worker (no son pickleables)."""
     global MIN_NOUN_FREQ, OB_MAP_N, OB_MAP_T, N_LAYERS, MAX_QUBITS, MAX_SENTENCES
@@ -357,6 +328,7 @@ def _init_worker(config=None):
 
     from lambeq import AtomicType, BobcatParser, DepCCGParser, Sim4Ansatz
     from lambeq.backend.grammar import Box, Ty
+    from lambeq.backend.quantum import Id, qubit
     from lambeq.experimental.discocirc import (
         DisCoCircReader,
         MaverickCoreferenceResolver,
@@ -370,6 +342,28 @@ def _init_worker(config=None):
 
         def sentence2diagram(self, sentence, tokenised=False):
             return self._dep_parser.sentence2diagram(sentence, tokenised=tokenised)
+
+    class _SimpleAnsatz(Sim4Ansatz):
+        """Sim4Ansatz con numero configurable de parametros multi-qubit."""
+
+        def __init__(self, ob_map, n_layers, n_single_qubit_params, n_verb_params=1):
+            super().__init__(ob_map, n_layers, n_single_qubit_params)
+            self.n_verb_params = n_verb_params
+
+        def params_shape(self, n_qubits):
+            if n_qubits == 1:
+                return super().params_shape(n_qubits)
+            return (self.n_verb_params,)
+
+        def circuit(self, n_qubits, params):
+            if n_qubits == 1:
+                return super().circuit(n_qubits, params)
+            circuit = Id(qubit ** n_qubits)
+            for i in range(self.n_verb_params):
+                ctrl = i % (n_qubits - 1)
+                tgt = ctrl + 1
+                circuit = circuit.CRx(params[i], ctrl, tgt)
+            return circuit
 
     global _reader, _ansatz, _T, _N, _Box, _Ty
 
