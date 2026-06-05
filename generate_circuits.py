@@ -586,29 +586,42 @@ def _load_imdb():
 def _load_imdb_fixed():
     """Carga dataset IMDb pre-procesado (mismo subset para ambos modelos).
 
-    Busca en C:\TFM\datasets\imdb_fixed\ (ruta comun compartida).
-    Los ficheros son generados por preprocess_imdb.py.
+    Los ficheros son generados por ``scripts/preprocess_imdb.py``.
+    Ejecuta ese script UNA VEZ antes de usar --dataset imdb_fixed.
+
+    Busca primero en C:\\TFM\\datasets\\imdb_fixed\\, luego junto al repo.
 
     Returns:
         ``(train_raw, test_raw)`` donde cada uno es ``list[(label_onehot, text)]``.
     """
     from data_utils import _parse_mc_file
 
-    # Ruta comun (C:\TFM\datasets\imdb_fixed\)
-    common_dir = r"C:\TFM\datasets\imdb_fixed"
-    if os.path.isdir(common_dir):
-        fixed_dir = common_dir
-    else:
-        # Fallback: junto al repo
-        fixed_dir = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "datasets", "imdb_fixed"
+    # Posibles ubicaciones del dataset pre-procesado
+    candidates = [
+        Path(r"C:\TFM\datasets\imdb_fixed"),
+        Path(__file__).resolve().parent / "datasets" / "imdb_fixed",
+    ]
+
+    fixed_dir = None
+    for p in candidates:
+        if p.is_dir():
+            fixed_dir = p
+            break
+
+    if fixed_dir is None:
+        print("\n" + "=" * 60)
+        print("  Dataset imdb_fixed no encontrado.")
+        print("=" * 60)
+        print(f"  Buscado en:")
+        for p in candidates:
+            print(f"    - {p}")
+        print(f"\n  Para generarlo, ejecuta:")
+        print(f"    python scripts/preprocess_imdb.py")
+        print("=" * 60 + "\n")
+        raise FileNotFoundError(
+            f"Dataset imdb_fixed no encontrado. "
+            f"Ejecuta 'python scripts/preprocess_imdb.py' primero."
         )
-        if not os.path.isdir(fixed_dir):
-            raise FileNotFoundError(
-                f"No se encuentra imdb_fixed en {common_dir} ni en {fixed_dir}. "
-                f"Ejecuta primero preprocess_imdb.py"
-            )
 
     train_items = _parse_mc_file(os.path.join(fixed_dir, "train.txt"))
     dev_items = _parse_mc_file(os.path.join(fixed_dir, "dev.txt"))
