@@ -108,7 +108,7 @@ def _ask_config():
 
 def _build_run_tag():
     """Genera el tag de ejecucion y OUTPUT_DIR tras fijar la config."""
-    ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+    ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_", "imdb_fixed": "imdbf_"}[DATASET]
     nmax = f"_nmax{MAX_QUBITS}" if MAX_QUBITS else ""
     tag = (
         f"{ds_prefix}{datetime.now().strftime('%H%M_%d%m%y')}"
@@ -583,6 +583,36 @@ def _load_imdb():
     return train_raw, test_raw
 
 
+def _load_imdb_fixed():
+    """Carga dataset IMDb pre-procesado (mismo subset para ambos modelos).
+
+    Lee de SASQuaTCh/datasets/imdb_fixed/ (train.txt + dev.txt combinados
+    como train, test.txt como test), replicando la estructura de _load_mc().
+
+    Returns:
+        ``(train_raw, test_raw)`` donde cada uno es ``list[(label_onehot, text)]``.
+    """
+    from data_utils import _parse_mc_file
+    fixed_dir = os.path.join(os.path.dirname(SASQUATCH_DATASETS), "imdb_fixed")
+    if not os.path.isdir(fixed_dir):
+        # Fallback: buscar en la ruta habitual
+        fixed_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
+            "SASQuaTCh", "datasets", "imdb_fixed"
+        )
+
+    train_items = _parse_mc_file(os.path.join(fixed_dir, "train.txt"))
+    dev_items = _parse_mc_file(os.path.join(fixed_dir, "dev.txt"))
+    test_items = _parse_mc_file(os.path.join(fixed_dir, "test.txt"))
+
+    # train+dev combinados como train (train_model.py hara su propio split)
+    train_raw = [(map_label(lbl), txt) for lbl, txt in train_items + dev_items]
+    test_raw = [(map_label(lbl), txt) for lbl, txt in test_items]
+
+    log.info(f"Dataset imdb_fixed: {len(train_raw)} train+dev, {len(test_raw)} test")
+    return train_raw, test_raw
+
+
 def _load_mc():
     """Carga dataset MC desde GitHub (Quantinuum/lambeq-docs).
 
@@ -616,6 +646,8 @@ def load_and_prepare_data():
         train_raw, test_raw = _load_imdb()
     elif DATASET in ("mc", "mc_discocirc"):
         train_raw, test_raw = _load_mc()
+    elif DATASET == "imdb_fixed":
+        train_raw, test_raw = _load_imdb_fixed()
     else:
         raise ValueError(f"Dataset desconocido: {DATASET}")
 
@@ -985,7 +1017,7 @@ def main(resume=False):
 
     # Construir tag con N_TRAIN/N_TEST ya ajustados (o detectar dir existente si --resume)
     if resume:
-        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_", "imdb_fixed": "imdbf_"}[DATASET]
         existing = _find_resume_dir(LOCAL_CIRCUITS, ds_prefix)
         if existing:
             OUTPUT_DIR = existing
@@ -1161,7 +1193,7 @@ def generate_and_save(config, resume=False) -> None:
     # Usar directorio de circuitos del config
     global OUTPUT_DIR
     circuits_base = Path(config.circuits_dir)
-    ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+    ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_", "imdb_fixed": "imdbf_"}[DATASET]
 
     if resume:
         existing = _find_resume_dir(circuits_base, ds_prefix)
@@ -1200,7 +1232,7 @@ if __name__ == "__main__":
     resume = "--resume" in sys.argv
 
     if resume:
-        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_"}[DATASET]
+        ds_prefix = {"imdb": "", "mc": "mc_", "mc_discocirc": "mcd_", "imdb_fixed": "imdbf_"}[DATASET]
         existing = _find_resume_dir(LOCAL_CIRCUITS, ds_prefix)
         if existing:
             log.info(

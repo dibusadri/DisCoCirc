@@ -222,7 +222,7 @@ class DisCoCircConfig:
         )
 
         # Dataset
-        parser.add_argument("--dataset", choices=["mc", "imdb"], default="mc")
+        parser.add_argument("--dataset", choices=["mc", "imdb", "imdb_fixed"], default="mc")
 
         # Submuestreo
         parser.add_argument("--n-train", type=int, default=None,
