@@ -586,20 +586,29 @@ def _load_imdb():
 def _load_imdb_fixed():
     """Carga dataset IMDb pre-procesado (mismo subset para ambos modelos).
 
-    Lee de SASQuaTCh/datasets/imdb_fixed/ (train.txt + dev.txt combinados
-    como train, test.txt como test), replicando la estructura de _load_mc().
+    Busca en C:\TFM\datasets\imdb_fixed\ (ruta comun compartida).
+    Los ficheros son generados por preprocess_imdb.py.
 
     Returns:
         ``(train_raw, test_raw)`` donde cada uno es ``list[(label_onehot, text)]``.
     """
     from data_utils import _parse_mc_file
-    fixed_dir = os.path.join(os.path.dirname(SASQUATCH_DATASETS), "imdb_fixed")
-    if not os.path.isdir(fixed_dir):
-        # Fallback: buscar en la ruta habitual
+
+    # Ruta comun (C:\TFM\datasets\imdb_fixed\)
+    common_dir = r"C:\TFM\datasets\imdb_fixed"
+    if os.path.isdir(common_dir):
+        fixed_dir = common_dir
+    else:
+        # Fallback: junto al repo
         fixed_dir = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
-            "SASQuaTCh", "datasets", "imdb_fixed"
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "datasets", "imdb_fixed"
         )
+        if not os.path.isdir(fixed_dir):
+            raise FileNotFoundError(
+                f"No se encuentra imdb_fixed en {common_dir} ni en {fixed_dir}. "
+                f"Ejecuta primero preprocess_imdb.py"
+            )
 
     train_items = _parse_mc_file(os.path.join(fixed_dir, "train.txt"))
     dev_items = _parse_mc_file(os.path.join(fixed_dir, "dev.txt"))
@@ -609,7 +618,8 @@ def _load_imdb_fixed():
     train_raw = [(map_label(lbl), txt) for lbl, txt in train_items + dev_items]
     test_raw = [(map_label(lbl), txt) for lbl, txt in test_items]
 
-    log.info(f"Dataset imdb_fixed: {len(train_raw)} train+dev, {len(test_raw)} test")
+    log.info(f"Dataset imdb_fixed ({fixed_dir}): "
+             f"{len(train_raw)} train+dev, {len(test_raw)} test")
     return train_raw, test_raw
 
 
