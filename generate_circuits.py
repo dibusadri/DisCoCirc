@@ -262,6 +262,9 @@ W2V_WORD_SET: set = set()
 V_W2V = 8
 """Dimension de Word2Vec (controla n_single_qubit_params del ansatz)."""
 
+N_VERB_PARAMS = 0
+"""Numero de parametros para cajas multi-qubit (0 = default Sim4Ansatz)."""
+
 
 def _worker_config():
     """Empaqueta las variables de config que los workers necesitan."""
@@ -276,13 +279,42 @@ def _worker_config():
         "W2V_NOUN_SET": W2V_NOUN_SET,
         "W2V_WORD_SET": W2V_WORD_SET,
         "V_W2V": V_W2V,
+        "N_VERB_PARAMS": N_VERB_PARAMS,
     }
+
+
+class _SimpleAnsatz(Sim4Ansatz):
+    """Sim4Ansatz con numero configurable de parametros multi-qubit.
+
+    Para cajas de 1 qubit: usa n_single_qubit_params (como Sim4Ansatz).
+    Para cajas multi-qubit: usa exactamente n_verb_params parametros,
+    cada uno como una puerta CRx entre qubits consecutivos.
+    """
+
+    def __init__(self, ob_map, n_layers, n_single_qubit_params, n_verb_params=1):
+        super().__init__(ob_map, n_layers, n_single_qubit_params)
+        self.n_verb_params = n_verb_params
+
+    def params_shape(self, n_qubits):
+        if n_qubits == 1:
+            return super().params_shape(n_qubits)
+        return (self.n_verb_params,)
+
+    def circuit(self, n_qubits, params):
+        if n_qubits == 1:
+            return super().circuit(n_qubits, params)
+        circuit = Id(n_qubits)
+        for i in range(self.n_verb_params):
+            ctrl = i % (n_qubits - 1)
+            tgt = ctrl + 1
+            circuit = circuit.CRx(params[i], ctrl, tgt)
+        return circuit
 
 
 def _init_worker(config=None):
     """Inicializa parser y reader dentro de cada worker (no son pickleables)."""
     global MIN_NOUN_FREQ, OB_MAP_N, OB_MAP_T, N_LAYERS, MAX_QUBITS, MAX_SENTENCES
-    global W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET, V_W2V
+    global W2V_MODE, W2V_NOUN_SET, W2V_WORD_SET, V_W2V, N_VERB_PARAMS
     if config is not None:
         MIN_NOUN_FREQ = config["MIN_NOUN_FREQ"]
         OB_MAP_N = config["OB_MAP_N"]
@@ -294,6 +326,7 @@ def _init_worker(config=None):
         W2V_NOUN_SET = config.get("W2V_NOUN_SET", set())
         W2V_WORD_SET = config.get("W2V_WORD_SET", set())
         V_W2V = config.get("V_W2V", 8)
+        N_VERB_PARAMS = config.get("N_VERB_PARAMS", 0)
     # ── Suprimir warnings, barras internas y mensajes stderr ──
     import warnings
     warnings.filterwarnings("ignore")  # silenciar TODOS los warnings de Python
@@ -365,8 +398,13 @@ def _init_worker(config=None):
     torch.load = _orig_torch_load
 
     n_spq = V_W2V
-    _ansatz = Sim4Ansatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS,
-                         n_single_qubit_params=n_spq)
+    if N_VERB_PARAMS > 0:
+        _ansatz = _SimpleAnsatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS,
+                                n_single_qubit_params=n_spq,
+                                n_verb_params=N_VERB_PARAMS)
+    else:
+        _ansatz = Sim4Ansatz({_N: OB_MAP_N, _T: OB_MAP_T}, n_layers=N_LAYERS,
+                             n_single_qubit_params=n_spq)
 
 
 def _circuit_depth_parallel(circ):
@@ -984,6 +1022,8 @@ def main(resume=False):
     print(f"  OB_MAP:          {{N: {OB_MAP_N}, T: {OB_MAP_T}}}")
     print(f"  N_WORKERS:       {N_WORKERS}")
     print(f"  V_W2V:           {V_W2V}  (→ n_single_qubit_params={V_W2V})")
+    if N_VERB_PARAMS > 0:
+        print(f"  N_VERB_PARAMS:   {N_VERB_PARAMS}  (cajas multi-qubit)")
     mq_str = f"{MAX_QUBITS}  (state vector ~ {2**MAX_QUBITS * 16 / 1e9:.1f} GB)" if MAX_QUBITS else "None (sin limite)"
     print(f"  MAX_QUBITS:      {mq_str}")
     if N_WORKERS >= 2:
@@ -1019,6 +1059,7 @@ def main(resume=False):
         "ob_map_t": OB_MAP_T,
         "n_workers": N_WORKERS,
         "v_word2vec": V_W2V,
+        "n_verb_params": N_VERB_PARAMS,
         "gpu": gpu_name,
         "vram_gb": round(vram_gb, 1) if gpu_name else None,
         "start_time": start_dt.isoformat(),
@@ -1107,7 +1148,7 @@ def generate_and_save(config, resume=False) -> None:
     """
     global DATASET, SEED, N_TRAIN, N_TEST, MAX_SENTENCES, MIN_NOUN_FREQ
     global N_LAYERS, OB_MAP_N, OB_MAP_T, MAX_QUBITS, N_WORKERS, USE_LOCAL
-    global V_W2V
+    global V_W2V, N_VERB_PARAMS
 
     DATASET = config.dataset
     SEED = config.seed
@@ -1121,6 +1162,7 @@ def generate_and_save(config, resume=False) -> None:
     MAX_QUBITS = config.max_qubits
     N_WORKERS = config.n_workers
     V_W2V = config.v_word2vec
+    N_VERB_PARAMS = config.n_verb_params
 
     # Usar directorio de circuitos del config
     global OUTPUT_DIR

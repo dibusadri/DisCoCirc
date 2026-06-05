@@ -89,6 +89,10 @@ W2V_MODE: str = "none"
 INIT_SCALE: float = 0.01
 """Escala para inicializacion near-identity (Uniform(-scale, scale))."""
 
+N_VERB_PARAMS: int = 0
+"""Numero de parametros para cajas multi-qubit (verbos, etc.);
+0 = usa el valor por defecto de Sim4Ansatz (3*n_qubits-1 por capa)."""
+
 # Directorios del proyecto
 _PROJECT_DIR: str = os.path.dirname(os.path.abspath(__file__))
 """Directorio raiz del proyecto DisCoCirc."""
@@ -151,6 +155,9 @@ class DisCoCircConfig:
     v_word2vec: int = V_WORD2VEC            # dimension Word2Vec, misma que SASQuaTCh
     w2v_mode: str = W2V_MODE                # "none", "nouns_fixed", "all_init", "fanin_only"
     init_scale: float = INIT_SCALE          # escala para near-identity init
+
+    # Control de parametros del ansatz
+    n_verb_params: int = N_VERB_PARAMS      # 0 = default Sim4Ansatz; >0 = fijo para multi-qubit
 
     # Entrenamiento
     batch_size: int = BATCH_SIZE
@@ -244,6 +251,8 @@ class DisCoCircConfig:
                             help="Modo de inicializacion Word2Vec")
         parser.add_argument("--v-word2vec", type=int, default=V_WORD2VEC,
                             help="Dimension de embeddings Word2Vec")
+        parser.add_argument("--n-verb-params", type=int, default=N_VERB_PARAMS,
+                            help="Params para cajas multi-qubit (0 = default Sim4Ansatz)")
 
         # Entrenamiento
         parser.add_argument("--circuits-dir", type=str, default=None,
@@ -284,6 +293,7 @@ class DisCoCircConfig:
             scheduler_type=args.scheduler,
             T_0=args.T_0,
             T_mult=args.T_mult,
+            n_verb_params=args.n_verb_params,
         )
 
         if args.circuits_dir is not None:
