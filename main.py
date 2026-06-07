@@ -220,7 +220,7 @@ def _run_train(config) -> dict:
         if config.dataset == "mc":
             mc_dir = os.path.join(config.dataset_dir, "mc")
             train_items, dev_items, test_items = load_mc(mc_dir)
-        elif config.dataset == "imdb":
+        elif config.dataset in ("imdb", "imdb_fixed"):
             train_items, dev_items, test_items = load_imdb(
                 config.dataset_dir,
                 subsample=config.n_train,
